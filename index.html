@@ -34,6 +34,13 @@
   .tipo { display:inline-block; min-width:26px; text-align:center; font-size:12px; font-weight:bold; border-radius:6px; padding:1px 5px; margin-right:6px; color:#fff; }
   .chips { margin-top:5px; display:flex; flex-wrap:wrap; gap:4px; }
   .chip { font-size:12px; background:var(--roxo2); color:#4a3168; border-radius:10px; padding:2px 8px; }
+  .chip.cat { background:#e6f2ec; color:#24643f; }
+  .multi { display:flex; flex-wrap:wrap; gap:6px; }
+  .multi .opc { border:1px solid var(--borda); background:#fff; border-radius:16px; padding:7px 11px; font-size:14px; color:var(--texto); }
+  .multi .opc.on { background:var(--roxo); border-color:var(--roxo); color:#fff; }
+  .multi .novo { flex:1 1 120px; width:auto; padding:7px 10px; font-size:14px; border-radius:16px; }
+  .leg { background:#fff; border:1px solid var(--borda); border-radius:12px; padding:10px 12px; margin:6px 0; display:flex; align-items:center; gap:10px; }
+  .leg .qtd { margin-left:auto; color:var(--cinza); font-size:13px; }
   .obs { margin-top:5px; font-size:13px; color:var(--cinza); }
   .mae { font-size:12px; color:var(--cinza); margin-bottom:3px; }
   .mais { position:fixed; right:18px; bottom:22px; width:58px; height:58px; border-radius:50%; border:0; background:var(--roxo); color:#fff; font-size:32px; box-shadow:0 4px 12px rgba(0,0,0,.25); }
@@ -138,10 +145,10 @@
 <script>
 /* ---------- Configuração das abas ---------- */
 const CONFIG = {
-  Tarefas:   { icone:'✅', titulo:'Tarefa', filtros:['Tipo','Área','Pessoa','Status'], chips:['Área','Pessoa','Data','Valor'], status:true,
-               campos:['Tipo','Tarefa','Área','Pessoa','Data','Valor','Status','Observação','Tarefa mãe'] },
-  Compras:   { icone:'🛒', titulo:'Item', filtros:['Tipo','Área','Status'], chips:['Área','Preço','Onde'], status:true,
-               campos:['Tipo','Item','Área','Preço','Onde','Status','Observação'] },
+  Tarefas:   { icone:'✅', titulo:'Tarefa', filtros:['Tags','Categorias','Pessoa','Status'], chips:['Pessoa','Data','Valor'], status:true,
+               campos:['Tags','Tarefa','Categorias','Pessoa','Data','Valor','Status','Observação','Tarefa mãe'] },
+  Compras:   { icone:'🛒', titulo:'Item', filtros:['Tags','Categorias','Status'], chips:['Preço','Onde'], status:true,
+               campos:['Tags','Item','Categorias','Preço','Onde','Status','Observação'] },
   Rotina:    { icone:'🌿', titulo:'Item', filtros:['Período','Frequência'], chips:['Frequência'], grupo:'Período', rotina:true,
                campos:['Período','Item','Frequência','Observação'] },
   Doces:     { icone:'🍫', titulo:'Produto', filtros:['Movimento','Quem','Pago?'], chips:['Data','Quem','Quantidade','Valor','Pago?'], prefixoTitulo:'Movimento',
@@ -159,6 +166,8 @@ const OPCOES_FIXAS = {
   'Rotina|Período': ['Dia todo','Manhã','Meio-dia','Tarde','Pré-noite','Noite','Semanal','Mensal','Casa']
 };
 const CAMPOS_TEXTO_LONGO = ['Observação','Receita / Notas'];
+const MULTI = ['Tags','Categorias']; // vários valores na mesma célula, separados por vírgula
+function partes(v) { return String(v || '').split(/\s*[,;/]\s*/).map(function (x) { return x.trim(); }).filter(String); }
 const CORES = ['#6b4599','#2e7d9a','#2e8b57','#c06014','#b3261e','#8a6d00','#5a5a9e','#9c2f73','#3d7a3d','#a14d4d','#467289','#7a5230','#555'];
 
 let token = localStorage.getItem('bib_token') || '';
@@ -215,38 +224,68 @@ function listas() {
   const L = (dados.Listas && dados.Listas.linhas) || [];
   const col = function (c) { return L.map(function (r) { return (r[c] || '').trim(); }).filter(String); };
   const tipos = {};
-  L.forEach(function (r) { if (r['Tipo']) tipos[r['Tipo'].trim()] = (r['Nome do tipo'] || '').trim(); });
-  return { tipos: tipos, areas: col('Área'), pessoas: col('Pessoa'), status: col('Status') };
+  L.forEach(function (r) { const t = (r['Tag'] || r['Tipo'] || '').trim(); if (t) tipos[t] = (r['Significado'] || r['Nome do tipo'] || '').trim(); });
+  return { tipos: tipos, areas: col('Categoria').concat(col('Área')), pessoas: col('Pessoa'), status: col('Status') };
 }
-function nomeTipo(cod) { const t = listas().tipos; return t[cod] ? cod + ' · ' + t[cod] : cod; }
+function nomeTag(cod) { const t = listas().tipos; return t[cod] ? cod + ' · ' + t[cod] : cod; }
 function corTipo(cod) { const k = Object.keys(listas().tipos); const i = k.indexOf(cod); return CORES[(i < 0 ? 12 : i) % CORES.length]; }
 
 function opcoesDe(aba, campo) {
   const L = listas();
   if (OPCOES_FIXAS[aba + '|' + campo]) return OPCOES_FIXAS[aba + '|' + campo];
-  if (campo === 'Tipo' && aba !== 'Gastos') return Object.keys(L.tipos);
-  if (campo === 'Área') return L.areas;
+  if (campo === 'Tags') return unico(Object.keys(L.tipos).concat(valores(aba, campo)));
+  if (campo === 'Categorias') return unico(L.areas.concat(valores(aba, campo)));
   if (campo === 'Pessoa' || campo === 'Quem') return unico(L.pessoas.concat(valores(aba, campo)));
   if (campo === 'Status') return L.status;
   return valores(aba, campo);
 }
-function valores(aba, campo) { return unico(dados[aba].linhas.map(function (r) { return r[campo] || ''; }).filter(String)).sort(); }
+function valores(aba, campo) {
+  let v = [];
+  dados[aba].linhas.forEach(function (r) { v = v.concat(MULTI.indexOf(campo) >= 0 ? partes(r[campo]) : [r[campo] || '']); });
+  return unico(v.filter(String)).sort();
+}
 function unico(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); }
 
 /* ---------- Telas ---------- */
 function montarAbas() {
   document.getElementById('abas').innerHTML = Object.keys(CONFIG).map(function (a) {
     return '<button id="aba_' + a + '" onclick="trocarAba(\'' + a + '\')">' + CONFIG[a].icone + ' ' + a + '</button>';
-  }).join('');
+  }).join('') + '<button id="aba_Legendas" onclick="trocarAba(\'Legendas\')">📖 Legendas</button>';
 }
-function trocarAba(a) {
-  if (!CONFIG[a]) a = 'Tarefas';
+function trocarAba(a, filtroInicial) {
+  if (!CONFIG[a] && a !== 'Legendas') a = 'Tarefas';
   abaAtual = a; localStorage.setItem('bib_aba', a);
   filtros = {}; busca = '';
-  if (CONFIG[a].status) filtros.Status = '__pendentes';
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('ativo', b.id === 'aba_' + a); });
   const btn = document.getElementById('aba_' + a); if (btn) btn.scrollIntoView({ inline:'center', block:'nearest' });
+  const leg = a === 'Legendas';
+  document.querySelector('.mais').style.display = leg ? 'none' : '';
+  if (leg) { document.getElementById('filtros').innerHTML = ''; desenharLegendas(); return; }
+  if (CONFIG[a].status) filtros.Status = '__pendentes';
+  if (filtroInicial) Object.assign(filtros, filtroInicial);
   montarFiltros(); desenhar();
+}
+
+/* Legendas: todas as tags e categorias, com quantas tarefas pendentes cada uma tem. Toque para filtrar. */
+function desenharLegendas() {
+  const L = listas();
+  const pend = dados.Tarefas.linhas.filter(function (r) { return r.Status !== 'Feito' && r.Status !== 'Cancelado'; });
+  const conta = function (campo, v) { return pend.filter(function (r) { return partes(r[campo]).indexOf(v) >= 0; }).length; };
+  const tags = unico(Object.keys(L.tipos).concat(valores('Tarefas', 'Tags')));
+  const cats = unico(L.areas.concat(valores('Tarefas', 'Categorias')));
+  let h = '<div class="grupo">🏷️ Tags (abreviações)</div>';
+  h += tags.map(function (t) {
+    return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Tags:\'' + esc(t).replace(/'/g, '&#39;') + '\'})"><span class="tipo" style="background:' + corTipo(t) + '">' + esc(t) + '</span>' +
+      esc(L.tipos[t] || '(sem significado: escreva na aba Listas)') + '<span class="qtd">' + conta('Tags', t) + '</span></div>';
+  }).join('');
+  h += '<div class="grupo">📂 Categorias (palavras inteiras)</div>';
+  h += cats.map(function (k) {
+    return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Categorias:\'' + esc(k).replace(/'/g, '&#39;') + '\'})"><span class="chip cat">' + esc(k) + '</span><span class="qtd">' + conta('Categorias', k) + '</span></div>';
+  }).join('');
+  h += '<div class="obs" style="padding:10px 4px">O número é de tarefas pendentes. Para criar ou mudar uma tag ou categoria, edite a aba <b>Listas</b> da planilha.</div>';
+  document.getElementById('contagem').textContent = '';
+  document.getElementById('resumo').innerHTML = '';
+  document.getElementById('lista').innerHTML = h;
 }
 function montarFiltros() {
   const c = CONFIG[abaAtual];
@@ -255,7 +294,7 @@ function montarFiltros() {
     let ops = opcoesDe(abaAtual, f);
     let html = '<option value="">' + f + ': todos</option>';
     if (f === 'Status') html = '<option value="__pendentes">Pendentes</option><option value="">Status: todos</option>';
-    html += ops.map(function (o) { return '<option value="' + esc(o) + '">' + esc(f === 'Tipo' && abaAtual !== 'Gastos' ? nomeTipo(o) : o) + '</option>'; }).join('');
+    html += ops.map(function (o) { return '<option value="' + esc(o) + '">' + esc(f === 'Tags' ? nomeTag(o) : o) + '</option>'; }).join('');
     h += '<select data-f="' + esc(f) + '" onchange="filtros[this.dataset.f]=this.value;desenhar()">' + html + '</select>';
   });
   if (c.chips.indexOf('Data') >= 0) {
@@ -274,6 +313,7 @@ function passa(r) {
   for (const f in filtros) {
     const v = filtros[f]; if (!v) continue;
     if (v === '__pendentes') { if (r.Status === 'Feito' || r.Status === 'Cancelado') return false; continue; }
+    if (MULTI.indexOf(f) >= 0) { if (partes(r[f]).indexOf(v) < 0) return false; continue; }
     if ((r[f] || '') !== v) return false;
   }
   if (busca) {
@@ -323,7 +363,7 @@ function card(r, filha) {
   let tit = esc(r[c.titulo] || '(sem nome)');
   if (c.prefixoTitulo && r[c.prefixoTitulo]) tit = '<b>' + esc(r[c.prefixoTitulo]) + '</b> · ' + tit;
   let tipo = '';
-  if (r.Tipo && abaAtual !== 'Gastos') tipo = '<span class="tipo" style="background:' + corTipo(r.Tipo) + '" title="' + esc(nomeTipo(r.Tipo)) + '">' + esc(r.Tipo) + '</span>';
+  if (r.Tags) tipo = partes(r.Tags).map(function (t) { return '<span class="tipo" style="background:' + corTipo(t) + '" title="' + esc(nomeTag(t)) + '">' + esc(t) + '</span>'; }).join('');
   else if (r.Tipo) tipo = '<span class="tipo" style="background:' + (r.Tipo === 'Entrada' ? '#2e8b57' : r.Tipo === 'Gasto' ? '#b3261e' : '#8a6d00') + '">' + esc(r.Tipo) + '</span>';
   let maeTxt = '';
   if (r['Tarefa mãe'] && !filha) {
@@ -337,6 +377,7 @@ function card(r, filha) {
     if (k === 'Pago?') v = 'Pago: ' + v;
     return '<span class="chip">' + esc(v) + '</span>';
   }).join('');
+  const cats = partes(r.Categorias).map(function (k) { return '<span class="chip cat">' + esc(k) + '</span>'; }).join('');
   const extra = c.rotina && r['Último feito'] && !ok ? '<span class="chip">último: ' + esc(r['Último feito']) + '</span>' : '';
   const nFilhas = abaAtual === 'Tarefas' ? dados.Tarefas.linhas.filter(function (f) { return f['Tarefa mãe'] === r.ID; }).length : 0;
   const filhasTxt = nFilhas ? '<span class="chip">' + nFilhas + ' subtarefa' + (nFilhas > 1 ? 's' : '') + '</span>' : '';
@@ -345,7 +386,7 @@ function card(r, filha) {
     (temCheck ? '<button class="check" onclick="marcar(\'' + r.ID + '\')">' + (ok ? '✓' : '') + '</button>' : '') +
     '<div class="corpo" onclick="abrirForm(\'' + r.ID + '\')">' + maeTxt +
       '<div class="titulo">' + (filha ? '↳ ' : '') + tipo + tit + '</div>' +
-      '<div class="chips">' + chips + extra + filhasTxt + '</div>' +
+      '<div class="chips">' + cats + chips + extra + filhasTxt + '</div>' +
       (obs ? '<div class="obs">' + esc(obs) + '</div>' : '') +
     '</div></div>';
 }
@@ -389,15 +430,16 @@ function abrirForm(id, maeId) {
   const v = r ? Object.assign({}, r) : {};
   if (!r) {
     if (c.status) v.Status = 'A fazer';
-    if (abaAtual === 'Tarefas') { v.Tipo = 'D'; v.Pessoa = 'Alana'; }
-    if (abaAtual === 'Compras') v.Tipo = 'B';
+    if (abaAtual === 'Tarefas') { v.Tags = 'D'; v.Pessoa = 'Alana'; }
+    if (abaAtual === 'Compras') v.Tags = 'B';
     if (abaAtual === 'Doces' || abaAtual === 'Gastos') v.Data = hoje();
     if (abaAtual === 'Gastos') { v.Tipo = 'Gasto'; v.Pessoa = 'Alana'; }
     if (maeId) {
       const m = dados.Tarefas.linhas.find(function (x) { return x.ID === maeId; });
-      v['Tarefa mãe'] = maeId; if (m) { v['Área'] = m['Área']; v.Pessoa = m.Pessoa; v.Data = m.Data; }
+      v['Tarefa mãe'] = maeId; if (m) { v.Categorias = m.Categorias; v.Pessoa = m.Pessoa; v.Data = m.Data; }
     }
-    if (filtros['Área'] && !maeId) v['Área'] = filtros['Área'];
+    if (filtros.Categorias && !maeId) v.Categorias = filtros.Categorias;
+    if (filtros.Tags && !maeId) v.Tags = filtros.Tags;
   }
   let h = '<h2>' + (r ? 'Editar' : 'Novo') + ' · ' + abaAtual + '</h2>';
   c.campos.forEach(function (campo) {
@@ -411,7 +453,15 @@ function abrirForm(id, maeId) {
       h += '<input type="date" data-c="' + esc(campo) + '" value="' + paraIso(val) + '">';
     } else if (CAMPOS_TEXTO_LONGO.indexOf(campo) >= 0) {
       h += '<textarea data-c="' + esc(campo) + '">' + esc(val) + '</textarea>';
-    } else if (['Tipo','Área','Status','Pessoa','Quem','Movimento','Pago?','Período','Frequência','Tema'].indexOf(campo) >= 0) {
+    } else if (MULTI.indexOf(campo) >= 0) {
+      const marcados = partes(val);
+      const ops = unico(opcoesDe(abaAtual, campo).concat(marcados));
+      h += '<div class="multi" data-c="' + esc(campo) + '" data-multi="1">' + ops.map(function (o) {
+        const on = marcados.indexOf(o) >= 0;
+        const rot = campo === 'Tags' ? '<b>' + esc(o) + '</b> ' + esc(listas().tipos[o] || '') : esc(o);
+        return '<button type="button" class="opc' + (on ? ' on' : '') + '" data-v="' + esc(o) + '" onclick="this.classList.toggle(\'on\')">' + rot + '</button>';
+      }).join('') + '<input class="novo" placeholder="+ outra" onkeydown="if(event.key===\'Enter\'){event.preventDefault();novaOpcao(this)}" onblur="novaOpcao(this)"></div>';
+    } else if (['Tipo','Status','Pessoa','Quem','Movimento','Pago?','Período','Frequência','Tema'].indexOf(campo) >= 0) {
       let ops = opcoesDe(abaAtual, campo);
       if (val && ops.indexOf(val) < 0) ops = ops.concat([val]);
       const livre = ['Pessoa','Quem','Tema','Período'].indexOf(campo) >= 0;
@@ -420,7 +470,7 @@ function abrirForm(id, maeId) {
           ops.map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
       } else {
         h += '<select data-c="' + esc(campo) + '"><option value=""></option>' + ops.map(function (o) {
-          return '<option value="' + esc(o) + '"' + (o === val ? ' selected' : '') + '>' + esc(campo === 'Tipo' && abaAtual !== 'Gastos' ? nomeTipo(o) : o) + '</option>';
+          return '<option value="' + esc(o) + '"' + (o === val ? ' selected' : '') + '>' + esc(campo === 'Tipo' && abaAtual !== 'Gastos' ? nomeTag(o) : o) + '</option>';
         }).join('') + '</select>';
       }
     } else {
@@ -436,11 +486,24 @@ function abrirForm(id, maeId) {
   document.getElementById('modal').innerHTML = h;
   document.getElementById('fundoModal').style.display = 'flex';
 }
+function novaOpcao(inp) {
+  partes(inp.value).forEach(function (v) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'opc on'; b.dataset.v = v; b.textContent = v;
+    b.onclick = function () { b.classList.toggle('on'); };
+    inp.parentNode.insertBefore(b, inp);
+  });
+  inp.value = '';
+}
 function fecharForm() { document.getElementById('fundoModal').style.display = 'none'; }
 
 function salvarForm(id) {
   const item = { ID:id };
   document.querySelectorAll('#modal [data-c]').forEach(function (el) {
+    if (el.dataset.multi) {
+      item[el.dataset.c] = Array.prototype.map.call(el.querySelectorAll('.opc.on'), function (b) { return b.dataset.v; }).join(', ');
+      return;
+    }
     let v = el.value.trim();
     if (el.type === 'date') v = deIso(v);
     item[el.dataset.c] = v;

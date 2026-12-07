@@ -2,24 +2,26 @@
  * BIBLIOTECA DE TAREFAS PESSOAIS · Google Sheets + App da Web
  *
  * Abas da planilha: Tarefas · Compras · Rotina · Doces · Pesquisas · Gastos · Listas
- * A aba Listas guarda os tipos (D, C, M, S...), áreas, pessoas e status que aparecem no site.
- * Para mudar uma legenda ou criar uma área nova, é só editar a aba Listas.
+ * Tags = abreviações curtas (D, C, M, S, ASS...). Categorias = palavras inteiras (Saúde, Doces...).
+ * Uma tarefa pode ter várias de cada, separadas por vírgula ("D, C" ou "Saúde, Família"), nunca por "/".
+ * A aba Listas guarda as tags com o significado, as categorias, as pessoas e os status do site.
  *
  * Subtarefas: na aba Tarefas, a coluna "Tarefa mãe" tem o ID da tarefa principal (ex.: T012).
  * O site protege tudo com senha (menu 📚 Biblioteca > Definir senha do site).
  */
 
 const ABAS = {
-  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Tipo', 'Tarefa', 'Área', 'Pessoa', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe'] },
-  Compras:   { prefixo: 'C', colunas: ['ID', 'Tipo', 'Item', 'Área', 'Preço', 'Onde', 'Status', 'Observação'] },
+  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Tags', 'Tarefa', 'Categorias', 'Pessoa', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe'] },
+  Compras:   { prefixo: 'C', colunas: ['ID', 'Tags', 'Item', 'Categorias', 'Preço', 'Onde', 'Status', 'Observação'] },
   Rotina:    { prefixo: 'R', colunas: ['ID', 'Período', 'Item', 'Frequência', 'Observação', 'Último feito'] },
   Doces:     { prefixo: 'V', colunas: ['ID', 'Data', 'Movimento', 'Quem', 'Quantidade', 'Produto', 'Valor', 'Pago?', 'Observação'] },
   Pesquisas: { prefixo: 'P', colunas: ['ID', 'Tema', 'Item', 'Quanto / Horário', 'Época / Função', 'Receita / Notas'] },
   Gastos:    { prefixo: 'G', colunas: ['ID', 'Data', 'Descrição', 'Pessoa', 'Valor', 'Tipo', 'Observação'] },
-  Listas:    { prefixo: '',  colunas: ['Tipo', 'Nome do tipo', 'Área', 'Pessoa', 'Status'] }
+  Listas:    { prefixo: '',  colunas: ['Tag', 'Significado', 'Categoria', 'Pessoa', 'Status'] }
 };
 const COLUNAS_DATA = ['Data', 'Feito em', 'Último feito'];
 const COLUNAS_VALOR = ['Valor', 'Preço'];
+const COLUNAS_MULTI = ['Tags', 'Categorias']; // vários valores na célula, separados por vírgula: "D, C" 
 const DIAS_LOGIN = 60; // o celular fica conectado por 60 dias
 
 /* ---------- Menu da planilha ---------- */
@@ -230,6 +232,9 @@ function paraPlanilha_(col, v) {
     if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
     const n = Number(t);
     return isNaN(n) ? v : n;
+  }
+  if (COLUNAS_MULTI.indexOf(col) >= 0) {
+    return v.split(/\s*[,;\/]\s*/).filter(String).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
   }
   if (/^[=+\-@]/.test(v)) return "'" + v; // evita virar fórmula
   return v;
