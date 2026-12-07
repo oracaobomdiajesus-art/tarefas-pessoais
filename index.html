@@ -80,6 +80,18 @@
   .chave.on { background:var(--verde); } .chave.on::after { left:25px; }
   .escolha { display:flex; gap:10px; align-items:center; padding:9px 4px; border-bottom:1px solid var(--borda); font-size:14px; }
   .escolha input { width:auto; flex:0 0 auto; transform:scale(1.3); }
+  .grade { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:0 10px; align-items:start; }
+  .caixa { background:#fff; border:1px solid var(--borda); border-radius:14px; margin:8px 0; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,.05); }
+  .caixa .cab { display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--roxo2); font-weight:bold; color:var(--roxo); }
+  .caixa .cab .n { margin-left:auto; font-size:13px; color:var(--cinza); font-weight:normal; }
+  .caixa .dentro { padding:2px 8px 6px; }
+  .caixa .card { border:0; border-bottom:1px solid var(--borda); border-radius:0; margin:0; padding:9px 4px; }
+  .caixa .card.filha { margin-left:18px; }
+  .caixa .vermais { display:block; width:100%; border:0; background:none; color:var(--roxo); padding:9px; font-size:14px; }
+  .opcoes { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .opcoes button { border:1px solid var(--borda); background:#fff; border-radius:16px; padding:6px 11px; font-size:13px; }
+  .opcoes button.on { background:var(--roxo); border-color:var(--roxo); color:#fff; }
+  .sec { font-size:13px; font-weight:bold; color:var(--roxo); margin:12px 0 2px; }
   .vazio { text-align:center; color:var(--cinza); padding:30px 10px; }
 </style>
 </head>
@@ -195,8 +207,16 @@ const REGRAS = [
   { id:'feitas_somem', nome:'Tarefa feita some da lista', dica:'Desligada: a tarefa feita continua aparecendo, riscada, com o ✕ para apagar.', padrao:true },
   { id:'feitas_no_fim', nome:'Tarefas feitas vão para o fim da lista', dica:'Vale quando as feitas aparecem.', padrao:true },
   { id:'subtarefas_dentro', nome:'Subtarefas aparecem embaixo da tarefa mãe', dica:'Desligada: cada subtarefa aparece solta na lista.', padrao:true },
-  { id:'projetos_concluidos_somem', nome:'Projeto concluído some da lista de projetos', dica:'', padrao:false }
+  { id:'projetos_concluidos_somem', nome:'Projeto concluído some da lista de projetos', dica:'', padrao:false },
+  { id:'agrupar_painel', nome:'Painel de tarefas: como mostrar', dica:'Em cartões, cada tag (ou categoria, responsável, projeto) vira um cartão com as tarefas dela. Tarefa com duas tags aparece nos dois cartões.',
+    escolha:['Lista','Tags','Categorias','Responsável','Projetos'], padrao:'Lista' },
+  { id:'criterio_projeto_todos', nome:'Projeto: sugerir só tarefas com a tag E a categoria do projeto', dica:'Desligada: basta ter uma das tags OU uma das categorias do projeto.', padrao:true }
 ];
+function regraValor(id) {
+  const g = REGRAS.find(function (x) { return x.id === id; });
+  const r = ((dados.Regras && dados.Regras.linhas) || []).find(function (x) { return x.ID === id; });
+  return r && g.escolha.indexOf(r.Ligada) >= 0 ? r.Ligada : g.padrao;
+}
 function regra(id) {
   const r = ((dados.Regras && dados.Regras.linhas) || []).find(function (x) { return x.ID === id; });
   if (r && r.Ligada) return /^s/i.test(r.Ligada);
@@ -351,6 +371,12 @@ function montarFiltros() {
     html += ops.map(function (o) { return '<option value="' + esc(o) + '">' + esc(f === 'Tags' ? nomeTag(o) : o) + '</option>'; }).join('');
     h += '<select data-f="' + esc(f) + '" onchange="filtros[this.dataset.f]=this.value;desenhar()">' + html + '</select>';
   });
+  if (abaAtual === 'Tarefas') {
+    const g = REGRAS.find(function (x) { return x.id === 'agrupar_painel'; }), val = regraValor('agrupar_painel');
+    h += '<select onchange="mudarRegra(\'agrupar_painel\',this.value);desenhar()">' + g.escolha.map(function (o) {
+      return '<option value="' + o + '"' + (o === val ? ' selected' : '') + '>' + (o === 'Lista' ? '☰ Lista' : '🗂️ Cartões: ' + o) + '</option>';
+    }).join('') + '</select>';
+  }
   if (c.chips.indexOf('Data') >= 0) {
     h += '<select onchange="ordem=this.value;desenhar()"><option value="data">Mais recentes</option><option value="antigas">Mais antigas</option><option value="planilha">Ordem da planilha</option></select>';
   }
@@ -380,6 +406,12 @@ function aplicarFiltro(f) {
 function desenharRegras() {
   let h = '<div class="grupo">⚙️ Central de Regras</div>';
   h += REGRAS.map(function (g) {
+    if (g.escolha) {
+      const val = regraValor(g.id);
+      return '<div class="regra" style="display:block"><div class="txt">' + esc(g.nome) + '<small>' + esc(g.dica) + '</small></div><div class="opcoes">' +
+        g.escolha.map(function (o) { return '<button class="' + (o === val ? 'on' : '') + '" onclick="mudarRegra(\'' + g.id + '\',\'' + o + '\');desenharRegras()">' + esc(o === 'Lista' ? 'Lista simples' : 'Cartões por ' + o.toLowerCase()) + '</button>'; }).join('') +
+        '</div></div>';
+    }
     const on = regra(g.id);
     return '<div class="regra"><div class="txt">' + esc(g.nome) + (g.dica ? '<small>' + esc(g.dica) + '</small>' : '') + '</div>' +
       '<button class="chave' + (on ? ' on' : '') + '" onclick="trocarRegra(\'' + g.id + '\')"></button></div>';
@@ -389,13 +421,13 @@ function desenharRegras() {
   document.getElementById('resumo').innerHTML = '';
   document.getElementById('lista').innerHTML = h;
 }
-function trocarRegra(id) {
+function trocarRegra(id) { mudarRegra(id, regra(id) ? 'Não' : 'Sim'); desenharRegras(); }
+function mudarRegra(id, nova) {
   const g = REGRAS.find(function (x) { return x.id === id; });
-  const nova = regra(id) ? 'Não' : 'Sim';
   const L = dados.Regras.linhas;
   let r = L.find(function (x) { return x.ID === id; });
   if (!r) { r = { ID:id, Regra:g.nome }; L.push(r); }
-  r.Ligada = nova; desenharRegras();
+  r.Ligada = nova;
   chamar('salvar', token, 'Regras', { ID:id, Regra:g.nome, Ligada:nova }).catch(function (e) { alert('Não salvou: ' + e.message); });
 }
 
@@ -440,8 +472,14 @@ function desenhar() {
   }
   document.getElementById('contagem').textContent = visiveis.length + (visiveis.length === 1 ? ' item' : ' itens');
   document.getElementById('resumo').innerHTML = faixaProjeto() + resumo(visiveis);
-  const ids = {}; visiveis.forEach(function (r) { ids[r.ID] = true; });
   let h = '';
+  const lista = document.getElementById('lista');
+  const agr = abaAtual === 'Tarefas' ? regraValor('agrupar_painel') : 'Lista';
+  lista.classList.toggle('grade', agr !== 'Lista' || !!c.projeto);
+  if (agr !== 'Lista') {
+    lista.innerHTML = cartoes(visiveis, agr) || '<div class="vazio">Nada por aqui. Toque no + para adicionar.</div>';
+    return;
+  }
   if (c.grupo) {
     const grupos = unico(visiveis.map(function (r) { return r[c.grupo] || 'Sem ' + c.grupo.toLowerCase(); }));
     grupos.forEach(function (g) {
@@ -450,15 +488,51 @@ function desenhar() {
       h += '<div class="grupo">' + esc(g) + feitos + '</div>' + doGrupo.map(function (r) { return card(r, false); }).join('');
     });
   } else {
-    visiveis.forEach(function (r) {
-      const mae = r['Tarefa mãe'];
-      const dentro = regra('subtarefas_dentro');
-      if (dentro && mae && ids[mae]) return; // aparece embaixo da mãe
-      h += c.projeto ? cardProjeto(r) : card(r, false);
-      if (dentro) visiveis.filter(function (f) { return f['Tarefa mãe'] === r.ID; }).forEach(function (f) { h += card(f, true); });
-    });
+    h = c.projeto ? visiveis.map(cardProjeto).join('') : listaHtml(visiveis);
   }
-  document.getElementById('lista').innerHTML = h || '<div class="vazio">Nada por aqui. Toque no + para adicionar.</div>';
+  lista.innerHTML = h || '<div class="vazio">Nada por aqui. Toque no + para adicionar.</div>';
+}
+
+/* Lista com as subtarefas embaixo da mãe (se a regra estiver ligada). */
+function listaHtml(rows) {
+  const ids = {}; rows.forEach(function (r) { ids[r.ID] = true; });
+  const dentro = regra('subtarefas_dentro');
+  let h = '';
+  rows.forEach(function (r) {
+    const mae = r['Tarefa mãe'];
+    if (dentro && mae && ids[mae]) return; // aparece embaixo da mãe
+    h += card(r, false);
+    if (dentro) rows.filter(function (f) { return f['Tarefa mãe'] === r.ID; }).forEach(function (f) { h += card(f, true); });
+  });
+  return h;
+}
+
+/* Painel em cartões: cada tag/categoria/responsável/projeto vira um cartão. */
+let caixasAbertas = {};
+const POR_CARTAO = 4;
+function cartoes(rows, campo) {
+  const L = listas();
+  let ordemBase = campo === 'Tags' ? Object.keys(L.tipos) : campo === 'Categorias' ? L.areas : campo === 'Responsável' ? L.pessoas
+    : dados.Projetos.linhas.map(function (p) { return p.ID; });
+  const vals = unico(ordemBase.concat(valores('Tarefas', campo)));
+  const semNome = campo === 'Tags' ? 'Sem tag' : campo === 'Categorias' ? 'Sem categoria' : campo === 'Responsável' ? 'Sem responsável' : 'Sem projeto';
+  const grupos = vals.map(function (v) { return { k:v, rows:rows.filter(function (r) { return partes(r[campo]).indexOf(v) >= 0; }) }; });
+  grupos.push({ k:'', rows:rows.filter(function (r) { return !partes(r[campo]).length; }) });
+  return grupos.filter(function (g) { return g.rows.length; }).map(function (g) {
+    const chave = campo + '|' + g.k, aberta = caixasAbertas[chave];
+    let titulo;
+    if (!g.k) titulo = esc(semNome);
+    else if (campo === 'Tags') titulo = '<span class="tipo" style="background:' + corTipo(g.k) + '">' + esc(g.k) + '</span>' + esc(L.tipos[g.k] || '');
+    else if (campo === 'Projetos') titulo = '📁 ' + esc(nomeProjeto(g.k));
+    else if (campo === 'Responsável') titulo = '👤 ' + esc(g.k);
+    else titulo = esc(g.k);
+    const mostra = aberta ? g.rows : g.rows.slice(0, POR_CARTAO);
+    const resto = g.rows.length - mostra.length;
+    return '<div class="caixa"><div class="cab">' + titulo + '<span class="n">' + g.rows.length + '</span></div><div class="dentro">' + listaHtml(mostra) +
+      (resto > 0 ? '<button class="vermais" onclick="caixasAbertas[\'' + esc(chave).replace(/'/g, '&#39;') + '\']=true;desenhar()">Ver mais ' + resto + ' ▾</button>'
+        : aberta && g.rows.length > POR_CARTAO ? '<button class="vermais" onclick="delete caixasAbertas[\'' + esc(chave).replace(/'/g, '&#39;') + '\'];desenhar()">Mostrar menos ▴</button>' : '') +
+      '</div></div>';
+  }).join('');
 }
 
 function card(r, filha) {
@@ -522,20 +596,43 @@ function faixaProjeto() {
     '<button onclick="trocarAba(\'Projetos\');abrirForm(\'' + p.ID + '\')">✏️ Editar projeto</button>' +
     '<button onclick="trocarAba(\'Projetos\')">← Projetos</button></div></div>';
 }
+function combinaProjeto(p, t) {
+  const pt = partes(p.Tags), pc = partes(p.Categorias), tt = partes(t.Tags), tc = partes(t.Categorias);
+  if (!pt.length && !pc.length) return false;
+  const temT = pt.some(function (x) { return tt.indexOf(x) >= 0; }), temC = pc.some(function (x) { return tc.indexOf(x) >= 0; });
+  if (regra('criterio_projeto_todos')) return (!pt.length || temT) && (!pc.length || temC);
+  return temT || temC;
+}
 function escolherTarefas(pid) {
-  const ts = dados.Tarefas.linhas.filter(function (t) { return t.Status !== 'Feito' && t.Status !== 'Cancelado' || partes(t.Projetos).indexOf(pid) >= 0; });
-  let h = '<h2>Tarefas do projeto ' + esc(nomeProjeto(pid)) + '</h2>' +
-    '<input placeholder="🔎 Buscar tarefa…" oninput="filtrarEscolha(this.value)" style="margin-bottom:6px">' +
-    '<div id="escolhas">' + ts.map(function (t) {
-      return '<label class="escolha" data-t="' + esc(semAcento(t.Tarefa + ' ' + (t.Tags || '') + ' ' + (t.Categorias || ''))) + '"><input type="checkbox" value="' + t.ID + '"' +
-        (partes(t.Projetos).indexOf(pid) >= 0 ? ' checked' : '') + '> <span>' + esc(t.Tags || '') + ' · ' + esc(t.Tarefa) + '</span></label>';
-    }).join('') + '</div>';
+  const p = dados.Projetos.linhas.find(function (x) { return x.ID === pid; }) || {};
+  const ligada = function (t) { return partes(t.Projetos).indexOf(pid) >= 0; };
+  const aberta = function (t) { return t.Status !== 'Feito' && t.Status !== 'Cancelado'; };
+  const lig = dados.Tarefas.linhas.filter(ligada);
+  const sug = dados.Tarefas.linhas.filter(function (t) { return !ligada(t) && aberta(t) && combinaProjeto(p, t); });
+  const outras = dados.Tarefas.linhas.filter(function (t) { return !ligada(t) && aberta(t) && !combinaProjeto(p, t); });
+  const linha = function (t) {
+    return '<label class="escolha" data-t="' + esc(semAcento(t.Tarefa + ' ' + (t.Tags || '') + ' ' + (t.Categorias || ''))) + '"><input type="checkbox" value="' + t.ID + '"' +
+      (ligada(t) ? ' checked' : '') + '> <span>' + esc(t.Tags || '') + ' · ' + esc(t.Tarefa) + (t.Categorias ? ' <small style="color:#24643f">(' + esc(t.Categorias) + ')</small>' : '') + '</span></label>';
+  };
+  const crit = partes(p.Tags).concat(partes(p.Categorias));
+  let h = '<h2>Tarefas do projeto ' + esc(p.Projeto || '') + '</h2>' +
+    '<div class="obs">Critérios do projeto: ' + (crit.length ? esc(crit.join(', ')) : 'nenhum (edite o projeto e escolha tags e categorias)') + '</div>' +
+    '<input placeholder="🔎 Buscar tarefa…" oninput="filtrarEscolha(this.value)" style="margin:8px 0 6px">' +
+    '<div id="escolhas">' +
+    (lig.length ? '<div class="sec">Já no projeto (' + lig.length + ')</div>' + lig.map(linha).join('') : '') +
+    '<div class="sec">Sugeridas pelos critérios (' + sug.length + ')' + (sug.length ? ' · <a href="#" onclick="marcarSugeridas();return false">marcar todas</a>' : '') + '</div>' +
+    '<div id="sugeridas">' + (sug.map(linha).join('') || '<div class="obs">Nenhuma tarefa combina com os critérios.</div>') + '</div>' +
+    '<div class="sec"><a href="#" onclick="document.getElementById(\'outras\').style.display=\'\';this.parentNode.style.display=\'none\';return false">Mostrar as outras tarefas (' + outras.length + ') ▾</a></div>' +
+    '<div id="outras" style="display:none"><div class="sec">Outras tarefas</div>' + outras.map(linha).join('') + '</div>' +
+    '</div>';
   h += '<div class="botoes"><button class="principal" onclick="salvarEscolha(\'' + pid + '\')">Salvar</button><button class="secundario" onclick="fecharForm()">Cancelar</button></div>';
   document.getElementById('modal').innerHTML = h;
   document.getElementById('fundoModal').style.display = 'flex';
 }
+function marcarSugeridas() { document.querySelectorAll('#sugeridas input').forEach(function (c) { c.checked = true; }); }
 function filtrarEscolha(q) {
   q = semAcento(q);
+  if (q) document.getElementById('outras').style.display = '';
   document.querySelectorAll('#escolhas .escolha').forEach(function (l) { l.style.display = l.dataset.t.indexOf(q) >= 0 ? '' : 'none'; });
 }
 function salvarEscolha(pid) {
