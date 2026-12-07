@@ -92,7 +92,7 @@
 (function () {
   if (window.google && window.google.script && window.google.script.run) return; // aberto pelo link /exec
   // Cole aqui o link do Apps Script que termina em /exec (Implantar > Gerenciar implantações):
-  var API_URL = '';
+  var API_URL = 'https://script.google.com/macros/s/AKfycbw-3HK07l-NwU-djo4ql1aSJQNVrqCi4ol1Z6yeyXpnG4sWhRxUv71nde2dAmHy32WOPw/exec';
   var FUNCS = ['entrar', 'carregar', 'salvar', 'excluir'];
   function url() {
     var u = API_URL || localStorage.getItem('bib_api') || '';
