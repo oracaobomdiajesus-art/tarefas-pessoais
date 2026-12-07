@@ -1,27 +1,32 @@
 /**
  * BIBLIOTECA DE TAREFAS PESSOAIS · Google Sheets + App da Web
  *
- * Abas da planilha: Tarefas · Compras · Rotina · Doces · Pesquisas · Gastos · Listas
+ * Abas da planilha: Tarefas · Projetos · Compras · Rotina · Doces · Pesquisas · Gastos · Listas · Regras
  * Tags = abreviações curtas (D, C, M, S, ASS...). Categorias = palavras inteiras (Saúde, Doces...).
  * Uma tarefa pode ter várias de cada, separadas por vírgula ("D, C" ou "Saúde, Família"), nunca por "/".
  * A aba Listas guarda as tags com o significado, as categorias, as pessoas e os status do site.
  *
+ * Responsável = quem faz a tarefa (Alana, Samuel...), também pode ter mais de um.
+ * Projetos: aba Projetos (ID PJ001...). Na aba Tarefas, a coluna "Projetos" tem os IDs dos projetos da tarefa.
+ * Regras: aba Regras (ID da regra, descrição, Ligada Sim/Não). O site liga e desliga por lá.
  * Subtarefas: na aba Tarefas, a coluna "Tarefa mãe" tem o ID da tarefa principal (ex.: T012).
  * O site protege tudo com senha (menu 📚 Biblioteca > Definir senha do site).
  */
 
 const ABAS = {
-  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Tags', 'Tarefa', 'Categorias', 'Pessoa', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe'] },
+  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Tags', 'Tarefa', 'Categorias', 'Responsável', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe', 'Projetos'] },
+  Projetos:  { prefixo: 'PJ', colunas: ['ID', 'Projeto', 'Tags', 'Categorias', 'Status', 'Observação'] },
   Compras:   { prefixo: 'C', colunas: ['ID', 'Tags', 'Item', 'Categorias', 'Preço', 'Onde', 'Status', 'Observação'] },
   Rotina:    { prefixo: 'R', colunas: ['ID', 'Período', 'Item', 'Frequência', 'Observação', 'Último feito'] },
   Doces:     { prefixo: 'V', colunas: ['ID', 'Data', 'Movimento', 'Quem', 'Quantidade', 'Produto', 'Valor', 'Pago?', 'Observação'] },
   Pesquisas: { prefixo: 'P', colunas: ['ID', 'Tema', 'Item', 'Quanto / Horário', 'Época / Função', 'Receita / Notas'] },
   Gastos:    { prefixo: 'G', colunas: ['ID', 'Data', 'Descrição', 'Pessoa', 'Valor', 'Tipo', 'Observação'] },
-  Listas:    { prefixo: '',  colunas: ['Tag', 'Significado', 'Categoria', 'Pessoa', 'Status'] }
+  Listas:    { prefixo: '',  colunas: ['Tag', 'Significado', 'Categoria', 'Responsável', 'Status'] },
+  Regras:    { prefixo: '',  colunas: ['ID', 'Regra', 'Ligada'] }
 };
 const COLUNAS_DATA = ['Data', 'Feito em', 'Último feito'];
 const COLUNAS_VALOR = ['Valor', 'Preço'];
-const COLUNAS_MULTI = ['Tags', 'Categorias']; // vários valores na célula, separados por vírgula: "D, C" 
+const COLUNAS_MULTI = ['Tags', 'Categorias', 'Responsável', 'Projetos']; // vários valores na célula, separados por vírgula: "D, C" 
 const DIAS_LOGIN = 60; // o celular fica conectado por 60 dias
 
 /* ---------- Menu da planilha ---------- */
@@ -81,7 +86,7 @@ function desconectarTodos() {
 const SITE_URL = 'https://tarefas-pessoais.pages.dev/';
 
 /** Funções que o site pode chamar pelo fetch (doPost). */
-const API_SITE = { entrar: entrar, carregar: carregar, salvar: salvar, excluir: excluir };
+const API_SITE = { entrar: entrar, carregar: carregar, salvar: salvar, salvarVarios: salvarVarios, excluir: excluir };
 
 function doPost(e) {
   let saida;
@@ -141,44 +146,49 @@ function carregar(token) {
   checar_(token);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const dados = {};
-  Object.keys(ABAS).forEach(function (nome) { dados[nome] = ler_(ss, nome); });
+  // lê todas as abas da planilha (aba nova aparece no site sem mudar este código)
+  ss.getSheets().forEach(function (sh) { dados[sh.getName()] = ler_(ss, sh.getName()); });
+  Object.keys(ABAS).forEach(function (nome) { if (!dados[nome]) dados[nome] = ler_(ss, nome); });
   return dados;
 }
 
 /** Cria ou atualiza uma linha. item = { ID: 'T012', Tarefa: '...', ... }. Sem ID = linha nova. */
 function salvar(token, aba, item) {
   checar_(token);
-  if (!ABAS[aba] || aba === 'Listas') throw new Error('Aba inválida.');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(aba);
-    const cab = cabecalho_(sh);
-    const iId = cab.indexOf('ID');
-    let linha = -1;
-    if (item.ID) linha = acharLinha_(sh, iId, item.ID);
-    if (linha < 0) item.ID = proximoId_(sh, iId, ABAS[aba].prefixo);
-    const atual = linha > 0 ? sh.getRange(linha, 1, 1, cab.length).getValues()[0] : cab.map(function () { return ''; });
-    const nova = cab.map(function (c, i) {
-      if (!(c in item)) return atual[i];
-      return paraPlanilha_(c, item[c]);
-    });
-    if (linha > 0) sh.getRange(linha, 1, 1, cab.length).setValues([nova]);
-    else sh.appendRow(nova);
-    return item.ID;
-  } finally {
-    lock.releaseLock();
-  }
+  return comTrava_(function () { return salvar_(aba, item); });
+}
+
+/** Salva várias linhas de uma vez (ex.: ligar várias tarefas a um projeto). */
+function salvarVarios(token, aba, itens) {
+  checar_(token);
+  return comTrava_(function () { return (itens || []).map(function (it) { return salvar_(aba, it); }); });
+}
+
+function salvar_(aba, item) {
+  if (aba === 'Listas') throw new Error('Aba inválida.');
+  const sh = aba_(aba);
+  const cab = cabecalho_(sh);
+  const iId = cab.indexOf('ID');
+  if (iId < 0) throw new Error('A aba ' + aba + ' não tem a coluna ID.');
+  let linha = -1;
+  if (item.ID) linha = acharLinha_(sh, iId, item.ID);
+  if (linha < 0 && !item.ID) item.ID = proximoId_(sh, iId, ABAS[aba] ? ABAS[aba].prefixo : aba.charAt(0).toUpperCase());
+  const atual = linha > 0 ? sh.getRange(linha, 1, 1, cab.length).getValues()[0] : cab.map(function () { return ''; });
+  const nova = cab.map(function (c, i) {
+    if (!(c in item)) return atual[i];
+    return paraPlanilha_(c, item[c]);
+  });
+  if (linha > 0) sh.getRange(linha, 1, 1, cab.length).setValues([nova]);
+  else sh.appendRow(nova);
+  return item.ID;
 }
 
 /** Apaga uma linha. Na aba Tarefas também apaga as subtarefas dela. */
 function excluir(token, aba, id) {
   checar_(token);
-  if (!ABAS[aba] || aba === 'Listas') throw new Error('Aba inválida.');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(aba);
+  if (aba === 'Listas') throw new Error('Aba inválida.');
+  return comTrava_(function () {
+    const sh = aba_(aba);
     const cab = cabecalho_(sh);
     const iId = cab.indexOf('ID');
     const iMae = cab.indexOf('Tarefa mãe');
@@ -188,13 +198,40 @@ function excluir(token, aba, id) {
       const ehFilha = iMae >= 0 && String(vals[r][iMae]) === String(id);
       if (ehEla || ehFilha) sh.deleteRow(r + 1);
     }
+    // projeto apagado: tira o ID dele das tarefas
+    if (aba === 'Projetos') {
+      const t = aba_('Tarefas'), ct = cabecalho_(t), iP = ct.indexOf('Projetos');
+      if (iP >= 0 && t.getLastRow() > 1) {
+        const rg = t.getRange(2, iP + 1, t.getLastRow() - 1, 1), v = rg.getValues();
+        rg.setValues(v.map(function (x) {
+          return [String(x[0]).split(/\s*,\s*/).filter(function (p) { return p && p !== String(id); }).join(', ')];
+        }));
+      }
+    }
     return true;
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 /* ---------- Ajudantes ---------- */
+
+function comTrava_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+/** Abre a aba; se não existir e for conhecida, cria com o cabeçalho. */
+function aba_(nome) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(nome);
+  if (!sh) {
+    if (!ABAS[nome]) throw new Error('Aba não encontrada: ' + nome);
+    sh = ss.insertSheet(nome);
+    sh.getRange(1, 1, 1, ABAS[nome].colunas.length).setValues([ABAS[nome].colunas]).setFontWeight('bold').setFontColor('#ffffff').setBackground('#6b4599');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
 
 function checar_(token) {
   if (!token) throw new Error('LOGIN');
