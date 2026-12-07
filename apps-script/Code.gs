@@ -76,7 +76,7 @@ function desconectarTodos() {
 
 /** Endereço do site no Cloudflare. Depois de publicar, cole aqui (ex.: 'https://biblioteca-tarefas.pages.dev/').
  *  Com ele preenchido, o link /exec só leva para o site. Vazio: o próprio link /exec abre o site. */
-const SITE_URL = '';
+const SITE_URL = 'https://tarefas-pessoais.pages.dev/';
 
 /** Funções que o site pode chamar pelo fetch (doPost). */
 const API_SITE = { entrar: entrar, carregar: carregar, salvar: salvar, excluir: excluir };
