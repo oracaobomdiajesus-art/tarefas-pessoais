@@ -103,19 +103,24 @@ const SITE_GITHUB = 'https://raw.githubusercontent.com/oracaobomdiajesus-art/tar
 
 function doGet() {
   const cache = CacheService.getScriptCache();
-  let html = '';
+  let html = '', erro = '';
   try {
     const r = UrlFetchApp.fetch(SITE_GITHUB + '?t=' + Date.now(), { muteHttpExceptions: true });
     if (r.getResponseCode() === 200) {
       html = r.getContentText();
       if (html.length < 95000) cache.put('site', html, 21600);
-    }
-  } catch (e) {}
+    } else erro = 'GitHub respondeu ' + r.getResponseCode();
+  } catch (e) { erro = String(e && e.message || e); }
   if (!html) html = cache.get('site') || '';
   if (!html) {
-    html = '<!DOCTYPE html><html><head><base target="_top"></head><body style="font:18px Arial,sans-serif;text-align:center;padding:40px 16px">' +
-      '<p>Não consegui abrir o site agora. Tente de novo em 1 minuto.</p>' +
-      (SITE_URL ? '<p><a href="' + SITE_URL + '" target="_top">Abrir a versão do Cloudflare</a></p>' : '') + '</body></html>';
+    // Plano B: o próprio navegador busca o site no GitHub (não depende de permissão do script).
+    html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font:16px Arial,sans-serif;text-align:center;padding:40px 16px;color:#6b4599">' +
+      '<p id="m">📚 Abrindo a Biblioteca…</p><script>' +
+      'fetch(' + JSON.stringify(SITE_GITHUB) + '+"?t="+Date.now()).then(function(r){if(!r.ok)throw new Error("GitHub "+r.status);return r.text();})' +
+      '.then(function(h){document.open();document.write(h);document.close();})' +
+      '.catch(function(e){document.getElementById("m").innerHTML="Não consegui abrir o site. Mande um print para o Claude.<br><small>"+' +
+      JSON.stringify(erro) + '+" / "+e.message+"</small>";});' +
+      '</script></body></html>';
   }
   return HtmlService.createHtmlOutput(html)
     .setTitle('Biblioteca de Tarefas')
