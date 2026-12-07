@@ -97,16 +97,27 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(saida)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/* O site abre direto por este link /exec. O script busca a versão mais nova do site no GitHub,
+   então mudanças no site entram sozinhas: só é preciso colar este código de novo quando ELE mudar. */
+const SITE_GITHUB = 'https://raw.githubusercontent.com/oracaobomdiajesus-art/tarefas-pessoais/main/index.html';
+
 function doGet() {
-  if (SITE_URL) {
-    const html = '<!DOCTYPE html><html><head><base target="_top"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
-      '<body style="font:18px Arial,sans-serif;text-align:center;padding:40px 16px;background:#f6f4f9">' +
-      '<p style="font-size:40px;margin:0">📚</p><h2>A Biblioteca de Tarefas fica neste endereço</h2>' +
-      '<p><a href="' + SITE_URL + '" target="_top" style="display:inline-block;background:#6b4599;color:#fff;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:700">Abrir o site</a></p>' +
-      '<script>try { window.top.location.href = ' + JSON.stringify(SITE_URL) + '; } catch (e) {}</script></body></html>';
-    return HtmlService.createHtmlOutput(html).setTitle('Biblioteca de Tarefas');
+  const cache = CacheService.getScriptCache();
+  let html = '';
+  try {
+    const r = UrlFetchApp.fetch(SITE_GITHUB + '?t=' + Date.now(), { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) {
+      html = r.getContentText();
+      if (html.length < 95000) cache.put('site', html, 21600);
+    }
+  } catch (e) {}
+  if (!html) html = cache.get('site') || '';
+  if (!html) {
+    html = '<!DOCTYPE html><html><head><base target="_top"></head><body style="font:18px Arial,sans-serif;text-align:center;padding:40px 16px">' +
+      '<p>Não consegui abrir o site agora. Tente de novo em 1 minuto.</p>' +
+      (SITE_URL ? '<p><a href="' + SITE_URL + '" target="_top">Abrir a versão do Cloudflare</a></p>' : '') + '</body></html>';
   }
-  return HtmlService.createTemplateFromFile('Index').evaluate()
+  return HtmlService.createHtmlOutput(html)
     .setTitle('Biblioteca de Tarefas')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

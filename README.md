@@ -22,7 +22,9 @@ Planilha: **Biblioteca de Tarefas Pessoais** (abas Tarefas, Compras, Rotina, Doc
    Assim o link /exec antigo leva direto para o site.
 
 ## Atualizar
-- Site: troque o `index.html` no GitHub. O Cloudflare publica sozinho.
+- O jeito principal de abrir o site é o próprio link **/exec**: o script busca o `index.html` mais novo
+  do GitHub a cada abertura. Mudança no site não precisa de nada.
+- Cloudflare (opcional): só atualiza se o projeto estiver ligado ao Git.
 - Script: cole o Code.gs novo → **Implantar → Gerenciar implantações → ✏️ → Nova versão → Implantar**.
   Não use "Nova implantação" (muda o link /exec).
 
