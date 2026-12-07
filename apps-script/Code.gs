@@ -1,0 +1,252 @@
+/**
+ * BIBLIOTECA DE TAREFAS PESSOAIS · Google Sheets + App da Web
+ *
+ * Abas da planilha: Tarefas · Compras · Rotina · Doces · Pesquisas · Gastos · Listas
+ * A aba Listas guarda os tipos (D, C, M, S...), áreas, pessoas e status que aparecem no site.
+ * Para mudar uma legenda ou criar uma área nova, é só editar a aba Listas.
+ *
+ * Subtarefas: na aba Tarefas, a coluna "Tarefa mãe" tem o ID da tarefa principal (ex.: T012).
+ * O site protege tudo com senha (menu 📚 Biblioteca > Definir senha do site).
+ */
+
+const ABAS = {
+  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Tipo', 'Tarefa', 'Área', 'Pessoa', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe'] },
+  Compras:   { prefixo: 'C', colunas: ['ID', 'Tipo', 'Item', 'Área', 'Preço', 'Onde', 'Status', 'Observação'] },
+  Rotina:    { prefixo: 'R', colunas: ['ID', 'Período', 'Item', 'Frequência', 'Observação', 'Último feito'] },
+  Doces:     { prefixo: 'V', colunas: ['ID', 'Data', 'Movimento', 'Quem', 'Quantidade', 'Produto', 'Valor', 'Pago?', 'Observação'] },
+  Pesquisas: { prefixo: 'P', colunas: ['ID', 'Tema', 'Item', 'Quanto / Horário', 'Época / Função', 'Receita / Notas'] },
+  Gastos:    { prefixo: 'G', colunas: ['ID', 'Data', 'Descrição', 'Pessoa', 'Valor', 'Tipo', 'Observação'] },
+  Listas:    { prefixo: '',  colunas: ['Tipo', 'Nome do tipo', 'Área', 'Pessoa', 'Status'] }
+};
+const COLUNAS_DATA = ['Data', 'Feito em', 'Último feito'];
+const COLUNAS_VALOR = ['Valor', 'Preço'];
+const DIAS_LOGIN = 60; // o celular fica conectado por 60 dias
+
+/* ---------- Menu da planilha ---------- */
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('📚 Biblioteca')
+    .addItem('Definir senha do site', 'definirSenha')
+    .addItem('Arrumar abas e colunas', 'configurarPlanilha')
+    .addItem('Desconectar todos os celulares', 'desconectarTodos')
+    .addToUi();
+}
+
+function configurarPlanilha() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetLocale('pt_BR');
+  Object.keys(ABAS).forEach(function (nome) {
+    let sh = ss.getSheetByName(nome);
+    if (!sh) sh = ss.insertSheet(nome);
+    const cols = ABAS[nome].colunas;
+    const largura = Math.max(sh.getLastColumn(), 1);
+    const cab = sh.getRange(1, 1, 1, largura).getValues()[0].map(String);
+    // acrescenta só as colunas que faltam, no fim; nunca apaga nada
+    cols.forEach(function (c) {
+      if (cab.indexOf(c) < 0) {
+        const vazia = cab.indexOf('');
+        const pos = vazia >= 0 ? vazia + 1 : cab.length + 1;
+        sh.getRange(1, pos).setValue(c);
+        cab[pos - 1] = c;
+      }
+    });
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, sh.getLastColumn()).setFontWeight('bold').setFontColor('#ffffff').setBackground('#6b4599');
+  });
+  SpreadsheetApp.getActive().toast('Abas conferidas. Nada foi apagado.', '📚 Biblioteca', 5);
+}
+
+function definirSenha() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('Senha do site', 'Digite a senha que vai abrir o site (mínimo 4 caracteres):', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const s = r.getResponseText().trim();
+  if (s.length < 4) { ui.alert('A senha precisa ter pelo menos 4 caracteres.'); return; }
+  PropertiesService.getScriptProperties().setProperty('senha', hash_(s));
+  ui.alert('Senha salva! Use essa senha para entrar no site.');
+}
+
+function desconectarTodos() {
+  const props = PropertiesService.getScriptProperties();
+  Object.keys(props.getProperties()).forEach(function (k) { if (k.indexOf('tok_') === 0) props.deleteProperty(k); });
+  SpreadsheetApp.getActive().toast('Todos os celulares vão pedir a senha de novo.', '📚 Biblioteca', 5);
+}
+
+/* ---------- Site ---------- */
+
+/** Endereço do site no Cloudflare. Depois de publicar, cole aqui (ex.: 'https://biblioteca-tarefas.pages.dev/').
+ *  Com ele preenchido, o link /exec só leva para o site. Vazio: o próprio link /exec abre o site. */
+const SITE_URL = '';
+
+/** Funções que o site pode chamar pelo fetch (doPost). */
+const API_SITE = { entrar: entrar, carregar: carregar, salvar: salvar, excluir: excluir };
+
+function doPost(e) {
+  let saida;
+  try {
+    const req = JSON.parse(e.postData.contents);
+    const fn = API_SITE[req.fn];
+    if (typeof fn !== 'function') throw new Error('Função não permitida: ' + req.fn);
+    const dados = fn.apply(null, req.args || []);
+    saida = { ok: true, dados: dados === undefined ? null : dados };
+  } catch (err) {
+    saida = { ok: false, erro: String((err && err.message) || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(saida)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  if (SITE_URL) {
+    const html = '<!DOCTYPE html><html><head><base target="_top"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
+      '<body style="font:18px Arial,sans-serif;text-align:center;padding:40px 16px;background:#f6f4f9">' +
+      '<p style="font-size:40px;margin:0">📚</p><h2>A Biblioteca de Tarefas fica neste endereço</h2>' +
+      '<p><a href="' + SITE_URL + '" target="_top" style="display:inline-block;background:#6b4599;color:#fff;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:700">Abrir o site</a></p>' +
+      '<script>try { window.top.location.href = ' + JSON.stringify(SITE_URL) + '; } catch (e) {}</script></body></html>';
+    return HtmlService.createHtmlOutput(html).setTitle('Biblioteca de Tarefas');
+  }
+  return HtmlService.createTemplateFromFile('Index').evaluate()
+    .setTitle('Biblioteca de Tarefas')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function entrar(senha) {
+  const salva = PropertiesService.getScriptProperties().getProperty('senha');
+  if (!salva) throw new Error('A senha ainda não foi criada. Na planilha, use o menu 📚 Biblioteca > Definir senha do site.');
+  if (hash_(String(senha || '')) !== salva) { Utilities.sleep(800); throw new Error('Senha incorreta.'); }
+  const token = Utilities.getUuid();
+  PropertiesService.getScriptProperties().setProperty('tok_' + token, String(Date.now() + DIAS_LOGIN * 864e5));
+  return token;
+}
+
+function carregar(token) {
+  checar_(token);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const dados = {};
+  Object.keys(ABAS).forEach(function (nome) { dados[nome] = ler_(ss, nome); });
+  return dados;
+}
+
+/** Cria ou atualiza uma linha. item = { ID: 'T012', Tarefa: '...', ... }. Sem ID = linha nova. */
+function salvar(token, aba, item) {
+  checar_(token);
+  if (!ABAS[aba] || aba === 'Listas') throw new Error('Aba inválida.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(aba);
+    const cab = cabecalho_(sh);
+    const iId = cab.indexOf('ID');
+    let linha = -1;
+    if (item.ID) linha = acharLinha_(sh, iId, item.ID);
+    if (linha < 0) item.ID = proximoId_(sh, iId, ABAS[aba].prefixo);
+    const atual = linha > 0 ? sh.getRange(linha, 1, 1, cab.length).getValues()[0] : cab.map(function () { return ''; });
+    const nova = cab.map(function (c, i) {
+      if (!(c in item)) return atual[i];
+      return paraPlanilha_(c, item[c]);
+    });
+    if (linha > 0) sh.getRange(linha, 1, 1, cab.length).setValues([nova]);
+    else sh.appendRow(nova);
+    return item.ID;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Apaga uma linha. Na aba Tarefas também apaga as subtarefas dela. */
+function excluir(token, aba, id) {
+  checar_(token);
+  if (!ABAS[aba] || aba === 'Listas') throw new Error('Aba inválida.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(aba);
+    const cab = cabecalho_(sh);
+    const iId = cab.indexOf('ID');
+    const iMae = cab.indexOf('Tarefa mãe');
+    const vals = sh.getDataRange().getValues();
+    for (let r = vals.length - 1; r >= 1; r--) {
+      const ehEla = String(vals[r][iId]) === String(id);
+      const ehFilha = iMae >= 0 && String(vals[r][iMae]) === String(id);
+      if (ehEla || ehFilha) sh.deleteRow(r + 1);
+    }
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- Ajudantes ---------- */
+
+function checar_(token) {
+  if (!token) throw new Error('LOGIN');
+  const props = PropertiesService.getScriptProperties();
+  const ate = Number(props.getProperty('tok_' + token) || 0);
+  if (!ate || ate < Date.now()) { props.deleteProperty('tok_' + token); throw new Error('LOGIN'); }
+}
+
+function hash_(s) {
+  const b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'biblioteca:' + s, Utilities.Charset.UTF_8);
+  return b.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');
+}
+
+function cabecalho_(sh) {
+  return sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(function (c) { return String(c).trim(); });
+}
+
+function ler_(ss, nome) {
+  const sh = ss.getSheetByName(nome);
+  if (!sh) return { colunas: ABAS[nome].colunas, linhas: [] };
+  const vals = sh.getDataRange().getValues();
+  const cab = vals.shift().map(function (c) { return String(c).trim(); });
+  const fuso = ss.getSpreadsheetTimeZone();
+  const linhas = vals.filter(function (r) { return r.some(function (v) { return v !== ''; }); }).map(function (r) {
+    const o = {};
+    cab.forEach(function (c, i) {
+      if (!c) return;
+      let v = r[i];
+      if (v instanceof Date) v = Utilities.formatDate(v, fuso, 'dd/MM/yyyy');
+      else if (typeof v === 'number' && COLUNAS_VALOR.indexOf(c) >= 0) v = v.toFixed(2).replace('.', ',');
+      else v = String(v);
+      o[c] = v;
+    });
+    return o;
+  });
+  return { colunas: cab.filter(String), linhas: linhas };
+}
+
+function paraPlanilha_(col, v) {
+  v = v == null ? '' : String(v).trim();
+  if (v === '') return '';
+  if (COLUNAS_DATA.indexOf(col) >= 0) {
+    const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    const iso = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return v;
+  }
+  if (COLUNAS_VALOR.indexOf(col) >= 0 || col === 'Quantidade') {
+    let t = v.replace(/[R$\s]/g, '');
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    const n = Number(t);
+    return isNaN(n) ? v : n;
+  }
+  if (/^[=+\-@]/.test(v)) return "'" + v; // evita virar fórmula
+  return v;
+}
+
+function acharLinha_(sh, iId, id) {
+  const ids = sh.getRange(1, iId + 1, sh.getLastRow(), 1).getValues();
+  for (let r = 1; r < ids.length; r++) if (String(ids[r][0]) === String(id)) return r + 1;
+  return -1;
+}
+
+function proximoId_(sh, iId, prefixo) {
+  const ids = sh.getLastRow() > 1 ? sh.getRange(2, iId + 1, sh.getLastRow() - 1, 1).getValues() : [];
+  let max = 0;
+  ids.forEach(function (r) {
+    const n = Number(String(r[0]).replace(/\D/g, ''));
+    if (n > max) max = n;
+  });
+  return prefixo + String(max + 1).padStart(3, '0');
+}
