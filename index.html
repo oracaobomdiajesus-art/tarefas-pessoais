@@ -35,6 +35,7 @@
   .chips { margin-top:5px; display:flex; flex-wrap:wrap; gap:4px; }
   .chip { font-size:12px; background:var(--roxo2); color:#4a3168; border-radius:10px; padding:2px 8px; }
   .chip.cat { background:#e6f2ec; color:#24643f; }
+  .chip.tag { background:#f3e6ee; color:#7d2559; }
   .multi { display:flex; flex-wrap:wrap; gap:6px; }
   .multi .opc { border:1px solid var(--borda); background:#fff; border-radius:16px; padding:7px 11px; font-size:14px; color:var(--texto); }
   .multi .opc.on { background:var(--roxo); border-color:var(--roxo); color:#fff; }
@@ -177,12 +178,12 @@
 <script>
 /* ---------- Configuração das abas ---------- */
 const CONFIG = {
-  Tarefas:   { icone:'✅', titulo:'Tarefa', filtros:['Tags','Categorias','Responsável','Projetos','Status'], chips:['Data','Valor'], status:true,
-               campos:['Tags','Tarefa','Categorias','Responsável','Data','Valor','Status','Observação','Tarefa mãe','Projetos'] },
-  Projetos:  { icone:'📁', titulo:'Projeto', filtros:['Tags','Categorias','Status'], chips:[], projeto:true,
-               campos:['Projeto','Tags','Categorias','Status','Observação'] },
-  Compras:   { icone:'🛒', titulo:'Item', filtros:['Tags','Categorias','Status'], chips:['Preço','Onde'], status:true,
-               campos:['Tags','Item','Categorias','Preço','Onde','Status','Observação'] },
+  Tarefas:   { icone:'✅', titulo:'Tarefa', filtros:['Legenda','Categoria','Tags','Responsável','Projetos','Status'], chips:['Data','Valor'], status:true,
+               campos:['Legenda','Tarefa','Categoria','Tags','Responsável','Data','Valor','Status','Observação','Tarefa mãe','Projetos'] },
+  Projetos:  { icone:'📁', titulo:'Projeto', filtros:['Legenda','Categoria','Tags','Status'], chips:[], projeto:true,
+               campos:['Projeto','Legenda','Categoria','Tags','Status','Observação'] },
+  Compras:   { icone:'🛒', titulo:'Item', filtros:['Legenda','Categoria','Tags','Status'], chips:['Preço','Onde'], status:true,
+               campos:['Legenda','Item','Categoria','Tags','Preço','Onde','Status','Observação'] },
   Rotina:    { icone:'🌿', titulo:'Item', filtros:['Período','Frequência'], chips:['Frequência'], grupo:'Período', rotina:true,
                campos:['Período','Item','Frequência','Observação'] },
   Doces:     { icone:'🍫', titulo:'Produto', filtros:['Movimento','Quem','Pago?'], chips:['Data','Quem','Quantidade','Valor','Pago?'], prefixoTitulo:'Movimento',
@@ -201,16 +202,19 @@ const OPCOES_FIXAS = {
   'Rotina|Período': ['Dia todo','Manhã','Meio-dia','Tarde','Pré-noite','Noite','Semanal','Mensal','Casa']
 };
 const CAMPOS_TEXTO_LONGO = ['Observação','Receita / Notas'];
-const MULTI = ['Tags','Categorias','Responsável','Projetos']; // vários valores na mesma célula, separados por vírgula
+/* Padrão: Legenda = código curto (D, C, S…), pode ter vários. Categoria = a gaveta, palavra inteira, uma só.
+   Tags = os adesivos, palavras inteiras, podem ser várias. */
+const MULTI = ['Legenda','Categoria','Tags','Responsável','Projetos']; // campos com botões de escolha (vários valores separados por vírgula)
+const SO_UM = ['Categoria']; // no formulário, só um valor por item
 /* Central de Regras: o padrão vale até ela mudar na aba ⚙️ Regras (fica salvo na aba Regras da planilha). */
 const REGRAS = [
   { id:'feitas_somem', nome:'Tarefa feita some da lista', dica:'Desligada: a tarefa feita continua aparecendo, riscada, com o ✕ para apagar.', padrao:true },
   { id:'feitas_no_fim', nome:'Tarefas feitas vão para o fim da lista', dica:'Vale quando as feitas aparecem.', padrao:true },
   { id:'subtarefas_dentro', nome:'Subtarefas aparecem embaixo da tarefa mãe', dica:'Desligada: cada subtarefa aparece solta na lista.', padrao:true },
   { id:'projetos_concluidos_somem', nome:'Projeto concluído some da lista de projetos', dica:'', padrao:false },
-  { id:'agrupar_painel', nome:'Painel de tarefas: como mostrar', dica:'Em cartões, cada tag (ou categoria, responsável, projeto) vira um cartão com as tarefas dela. Tarefa com duas tags aparece nos dois cartões.',
-    escolha:['Lista','Tags','Categorias','Responsável','Projetos'], padrao:'Lista' },
-  { id:'criterio_projeto_todos', nome:'Projeto: sugerir só tarefas com a tag E a categoria do projeto', dica:'Desligada: basta ter uma das tags OU uma das categorias do projeto.', padrao:true }
+  { id:'agrupar_painel', nome:'Painel de tarefas: como mostrar', dica:'Em cartões, cada legenda (ou categoria, tag, responsável, projeto) vira um cartão com as tarefas dela. Tarefa com duas tags aparece nos dois cartões.',
+    escolha:['Lista','Legenda','Categoria','Tags','Responsável','Projetos'], padrao:'Lista' },
+  { id:'criterio_projeto_todos', nome:'Projeto: sugerir só tarefas que combinam com a legenda, a categoria E as tags do projeto', dica:'Desligada: basta combinar com uma delas.', padrao:true }
 ];
 function regraValor(id) {
   const g = REGRAS.find(function (x) { return x.id === id; });
@@ -269,6 +273,7 @@ function recarregar() {
   aviso('Carregando…');
   chamar('carregar', token).then(function (d) {
     dados = d; aviso('');
+    lerFormatoAntigo();
     Object.keys(CONFIG).concat(['Regras','Listas']).forEach(function (a) { if (!dados[a]) dados[a] = { colunas:[], linhas:[] }; });
     dados.Tarefas.linhas.forEach(function (r) { if (r['Responsável'] === undefined && r.Pessoa !== undefined) r['Responsável'] = r.Pessoa; });
     document.getElementById('app').style.display = 'block';
@@ -276,24 +281,53 @@ function recarregar() {
   }).catch(function (e) { aviso(''); if (e.message.indexOf('LOGIN') < 0) alert('Erro ao carregar: ' + e.message); });
 }
 
+/* ---------- Planilha no formato antigo ----------
+   Antes: "Tags" guardava os códigos e "Categorias" guardava uma ou mais palavras.
+   Se a aba ainda estiver assim, o site converte ao abrir e desconverte ao salvar. Nada se perde na troca. */
+const abaAntiga = {};
+function lerFormatoAntigo() {
+  ['Tarefas','Projetos','Compras'].forEach(function (a) {
+    const cols = (dados[a] && dados[a].colunas) || [];
+    abaAntiga[a] = cols.indexOf('Legenda') < 0 && cols.indexOf('Categorias') >= 0;
+    if (!abaAntiga[a]) return;
+    dados[a].linhas.forEach(function (r) {
+      const p = partes(r.Categorias);
+      r.Legenda = r.Tags || ''; r.Categoria = p[0] || ''; r.Tags = p.slice(1).join(', ');
+      delete r.Categorias;
+    });
+  });
+  const g = ((dados.Regras && dados.Regras.linhas) || []).find(function (x) { return x.ID === 'agrupar_painel'; });
+  if (g && g.Ligada === 'Categorias') g.Ligada = 'Categoria';
+  if (g && g.Ligada === 'Tags' && abaAntiga.Tarefas) g.Ligada = 'Legenda';
+}
+function paraSalvar(aba, item) {
+  if (!abaAntiga[aba]) return item;
+  const s = Object.assign({}, item);
+  s.Categorias = [item.Categoria || ''].concat(partes(item.Tags)).filter(String).join(', ');
+  s.Tags = item.Legenda || '';
+  delete s.Legenda; delete s.Categoria;
+  return s;
+}
+
 /* ---------- Listas (aba Listas da planilha) ---------- */
 function listas() {
   const L = (dados.Listas && dados.Listas.linhas) || [];
   const col = function (c) { return L.map(function (r) { return (r[c] || '').trim(); }).filter(String); };
   const tipos = {};
-  L.forEach(function (r) { const t = (r['Tag'] || r['Tipo'] || '').trim(); if (t) tipos[t] = (r['Significado'] || r['Nome do tipo'] || '').trim(); });
-  return { tipos: tipos, areas: col('Categoria').concat(col('Área')), pessoas: unico(col('Responsável').concat(col('Pessoa'))), status: col('Status') };
+  L.forEach(function (r) { const t = (r['Legenda'] || r['Tag'] || r['Tipo'] || '').trim(); if (t) tipos[t] = (r['Significado'] || r['Nome do tipo'] || '').trim(); });
+  return { tipos: tipos, areas: col('Categoria').concat(col('Área')), tags: col('Tags'), pessoas: unico(col('Responsável').concat(col('Pessoa'))), status: col('Status') };
 }
 function nomeProjeto(id) { const p = dados.Projetos.linhas.find(function (x) { return x.ID === id; }); return p ? p.Projeto : id; }
-function rotulo(campo, v) { return campo === 'Tags' ? nomeTag(v) : campo === 'Projetos' ? nomeProjeto(v) : v; }
-function nomeTag(cod) { const t = listas().tipos; return t[cod] ? cod + ' · ' + t[cod] : cod; }
+function rotulo(campo, v) { return campo === 'Legenda' ? nomeLegenda(v) : campo === 'Projetos' ? nomeProjeto(v) : v; }
+function nomeLegenda(cod) { const t = listas().tipos; return t[cod] ? cod + ' · ' + t[cod] : cod; }
 function corTipo(cod) { const k = Object.keys(listas().tipos); const i = k.indexOf(cod); return CORES[(i < 0 ? 12 : i) % CORES.length]; }
 
 function opcoesDe(aba, campo) {
   const L = listas();
   if (OPCOES_FIXAS[aba + '|' + campo]) return OPCOES_FIXAS[aba + '|' + campo];
-  if (campo === 'Tags') return unico(Object.keys(L.tipos).concat(valores(aba, campo)));
-  if (campo === 'Categorias') return unico(L.areas.concat(valores(aba, campo)));
+  if (campo === 'Legenda') return unico(Object.keys(L.tipos).concat(valores(aba, campo)));
+  if (campo === 'Tags') return unico(L.tags.concat(valores(aba, campo)));
+  if (campo === 'Categoria') return unico(L.areas.concat(valores(aba, campo)));
   if (campo === 'Projetos') return dados.Projetos.linhas.map(function (p) { return p.ID; });
   if (campo === 'Responsável' || campo === 'Pessoa' || campo === 'Quem') return unico(L.pessoas.concat(valores(aba, campo)));
   if (campo === 'Status') return L.status;
@@ -328,47 +362,53 @@ function trocarAba(a, filtroInicial) {
   montarFiltros(); desenhar();
 }
 
-/* Legendas: todas as tags e categorias, com quantas tarefas pendentes cada uma tem. Toque para filtrar. */
+/* Legendas: todos os códigos, categorias e tags, com quantas tarefas pendentes cada uma tem. Toque para filtrar. */
 function desenharLegendas() {
   const L = listas();
   const pend = dados.Tarefas.linhas.filter(function (r) { return r.Status !== 'Feito' && r.Status !== 'Cancelado'; });
   const conta = function (campo, v) { return pend.filter(function (r) { return partes(r[campo]).indexOf(v) >= 0; }).length; };
-  const tags = unico(Object.keys(L.tipos).concat(valores('Tarefas', 'Tags')));
-  const cats = unico(L.areas.concat(valores('Tarefas', 'Categorias')));
-  let h = '<div class="grupo">🏷️ Tags (abreviações)</div>';
-  h += tags.map(function (t) {
-    return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Tags:[\'' + esc(t).replace(/'/g, '&#39;') + '\']})"><span class="tipo" style="background:' + corTipo(t) + '">' + esc(t) + '</span>' +
-      esc(L.tipos[t] || '(sem significado: escreva na aba Listas)') + '<span class="qtd">' + conta('Tags', t) + '</span></div>';
+  const legs = unico(Object.keys(L.tipos).concat(valores('Tarefas', 'Legenda')));
+  const cats = unico(L.areas.concat(valores('Tarefas', 'Categoria')));
+  const tags = unico(L.tags.concat(valores('Tarefas', 'Tags')));
+  let h = '<div class="grupo">🔤 Legendas (códigos curtos)</div>';
+  h += legs.map(function (t) {
+    return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Legenda:[\'' + esc(t).replace(/'/g, '&#39;') + '\']})"><span class="tipo" style="background:' + corTipo(t) + '">' + esc(t) + '</span>' +
+      esc(L.tipos[t] || '(sem significado: escreva na aba Listas)') + '<span class="qtd">' + conta('Legenda', t) + '</span></div>';
   }).join('');
-  h += '<div class="grupo">📂 Categorias (palavras inteiras)</div>';
+  h += '<div class="grupo">📂 Categorias (a gaveta: uma por tarefa)</div>';
   h += cats.map(function (k) {
-    return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Categorias:[\'' + esc(k).replace(/'/g, '&#39;') + '\']})"><span class="chip cat">' + esc(k) + '</span><span class="qtd">' + conta('Categorias', k) + '</span></div>';
+    return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Categoria:[\'' + esc(k).replace(/'/g, '&#39;') + '\']})"><span class="chip cat">' + esc(k) + '</span><span class="qtd">' + conta('Categoria', k) + '</span></div>';
   }).join('');
+  h += '<div class="grupo">🏷️ Tags (os adesivos: várias por tarefa)</div>';
+  h += tags.map(function (k) {
+    return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Tags:[\'' + esc(k).replace(/'/g, '&#39;') + '\']})"><span class="chip tag">' + esc(k) + '</span><span class="qtd">' + conta('Tags', k) + '</span></div>';
+  }).join('') || '<div class="obs" style="padding:4px">Nenhuma tag ainda.</div>';
   const resps = unico(L.pessoas.concat(valores('Tarefas', 'Responsável')));
   h += '<div class="grupo">👤 Responsáveis</div>';
   h += resps.map(function (k) {
     return '<div class="leg" onclick="trocarAba(\'Tarefas\',{\'Responsável\':[\'' + esc(k).replace(/'/g, '&#39;') + '\']})"><span class="chip resp">👤 ' + esc(k) + '</span><span class="qtd">' + conta('Responsável', k) + '</span></div>';
   }).join('');
-  h += '<div class="obs" style="padding:10px 4px">O número é de tarefas pendentes. Para criar ou mudar uma tag, categoria ou responsável, edite a aba <b>Listas</b> da planilha.</div>';
+  h += '<div class="obs" style="padding:10px 4px">O número é de tarefas pendentes. Para criar ou mudar uma legenda, categoria, tag ou responsável, edite a aba <b>Listas</b> da planilha.</div>';
   document.getElementById('contagem').textContent = '';
   document.getElementById('resumo').innerHTML = '';
   document.getElementById('lista').innerHTML = h;
 }
+function todos(f) { return f + (['Legenda','Categoria','Tags'].indexOf(f) >= 0 ? ': todas' : ': todos'); }
 function montarFiltros() {
   const c = CONFIG[abaAtual];
   let h = '<input id="busca" placeholder="🔎 Buscar…" oninput="busca=this.value;desenhar()">';
   c.filtros.forEach(function (f) {
     if (MULTI.indexOf(f) >= 0) {
       const sel = filtros[f] || [];
-      const txt = sel.length ? f + ': ' + sel.map(function (v) { return f === 'Tags' ? v : rotulo(f, v); }).join(', ') : f + ': todos';
+      const txt = sel.length ? f + ': ' + sel.map(function (v) { return f === 'Legenda' ? v : rotulo(f, v); }).join(', ') : todos(f);
       h += '<button class="fbtn' + (sel.length ? ' on' : '') + '" onclick="abrirFiltro(\'' + f + '\')">' + esc(txt) + ' ▾</button>';
       return;
     }
     let ops = opcoesDe(abaAtual, f);
-    let html = '<option value="">' + f + ': todos</option>';
+    let html = '<option value="">' + todos(f) + '</option>';
     if (f === 'Status') html = c.projeto ? '<option value="">Status: todos</option><option value="__ativos">Não concluídos</option>'
       : '<option value="__pendentes">Pendentes</option><option value="">Status: todos</option>';
-    html += ops.map(function (o) { return '<option value="' + esc(o) + '">' + esc(f === 'Tags' ? nomeTag(o) : o) + '</option>'; }).join('');
+    html += ops.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('');
     h += '<select data-f="' + esc(f) + '" onchange="filtros[this.dataset.f]=this.value;desenhar()">' + html + '</select>';
   });
   if (abaAtual === 'Tarefas') {
@@ -390,7 +430,7 @@ function abrirFiltro(f) {
   const ops = unico(opcoesDe(abaAtual, f).concat(sel));
   let h = '<h2>Filtrar por ' + esc(f) + '</h2><div class="obs" style="margin-bottom:10px">Toque em quantas quiser. Aparecem os itens que tiverem qualquer uma delas.</div>';
   h += '<div class="multi" id="fMulti">' + ops.map(function (o) {
-    const rot = f === 'Tags' ? '<b>' + esc(o) + '</b> ' + esc(listas().tipos[o] || '') : esc(rotulo(f, o));
+    const rot = f === 'Legenda' ? '<b>' + esc(o) + '</b> ' + esc(listas().tipos[o] || '') : esc(rotulo(f, o));
     return '<button type="button" class="opc' + (sel.indexOf(o) >= 0 ? ' on' : '') + '" data-v="' + esc(o) + '" onclick="this.classList.toggle(\'on\')">' + rot + '</button>';
   }).join('') + '</div>';
   h += '<div class="botoes"><button class="principal" onclick="aplicarFiltro(\'' + f + '\')">Filtrar</button><button class="secundario" onclick="filtros[\'' + f + '\']=[];fecharForm();montarFiltros();desenhar()">Limpar</button></div>';
@@ -512,17 +552,17 @@ let caixasAbertas = {};
 const POR_CARTAO = 4;
 function cartoes(rows, campo) {
   const L = listas();
-  let ordemBase = campo === 'Tags' ? Object.keys(L.tipos) : campo === 'Categorias' ? L.areas : campo === 'Responsável' ? L.pessoas
+  let ordemBase = campo === 'Legenda' ? Object.keys(L.tipos) : campo === 'Categoria' ? L.areas : campo === 'Tags' ? L.tags : campo === 'Responsável' ? L.pessoas
     : dados.Projetos.linhas.map(function (p) { return p.ID; });
   const vals = unico(ordemBase.concat(valores('Tarefas', campo)));
-  const semNome = campo === 'Tags' ? 'Sem tag' : campo === 'Categorias' ? 'Sem categoria' : campo === 'Responsável' ? 'Sem responsável' : 'Sem projeto';
+  const semNome = campo === 'Legenda' ? 'Sem legenda' : campo === 'Categoria' ? 'Sem categoria' : campo === 'Tags' ? 'Sem tag' : campo === 'Responsável' ? 'Sem responsável' : 'Sem projeto';
   const grupos = vals.map(function (v) { return { k:v, rows:rows.filter(function (r) { return partes(r[campo]).indexOf(v) >= 0; }) }; });
   grupos.push({ k:'', rows:rows.filter(function (r) { return !partes(r[campo]).length; }) });
   return grupos.filter(function (g) { return g.rows.length; }).map(function (g) {
     const chave = campo + '|' + g.k, aberta = caixasAbertas[chave];
     let titulo;
     if (!g.k) titulo = esc(semNome);
-    else if (campo === 'Tags') titulo = '<span class="tipo" style="background:' + corTipo(g.k) + '">' + esc(g.k) + '</span>' + esc(L.tipos[g.k] || '');
+    else if (campo === 'Legenda') titulo = '<span class="tipo" style="background:' + corTipo(g.k) + '">' + esc(g.k) + '</span>' + esc(L.tipos[g.k] || '');
     else if (campo === 'Projetos') titulo = '📁 ' + esc(nomeProjeto(g.k));
     else if (campo === 'Responsável') titulo = '👤 ' + esc(g.k);
     else titulo = esc(g.k);
@@ -542,7 +582,7 @@ function card(r, filha) {
   let tit = esc(r[c.titulo] || '(sem nome)');
   if (c.prefixoTitulo && r[c.prefixoTitulo]) tit = '<b>' + esc(r[c.prefixoTitulo]) + '</b> · ' + tit;
   let tipo = '';
-  if (r.Tags) tipo = partes(r.Tags).map(function (t) { return '<span class="tipo" style="background:' + corTipo(t) + '" title="' + esc(nomeTag(t)) + '">' + esc(t) + '</span>'; }).join('');
+  if (r.Legenda) tipo = partes(r.Legenda).map(function (t) { return '<span class="tipo" style="background:' + corTipo(t) + '" title="' + esc(nomeLegenda(t)) + '">' + esc(t) + '</span>'; }).join('');
   else if (r.Tipo) tipo = '<span class="tipo" style="background:' + (r.Tipo === 'Entrada' ? '#2e8b57' : r.Tipo === 'Gasto' ? '#b3261e' : '#8a6d00') + '">' + esc(r.Tipo) + '</span>';
   let maeTxt = '';
   if (r['Tarefa mãe'] && !filha) {
@@ -556,7 +596,8 @@ function card(r, filha) {
     if (k === 'Pago?') v = 'Pago: ' + v;
     return '<span class="chip">' + esc(v) + '</span>';
   }).join('');
-  const cats = partes(r.Categorias).map(function (k) { return '<span class="chip cat">' + esc(k) + '</span>'; }).join('') +
+  const cats = partes(r.Categoria).map(function (k) { return '<span class="chip cat">' + esc(k) + '</span>'; }).join('') +
+    partes(r.Tags).map(function (k) { return '<span class="chip tag">' + esc(k) + '</span>'; }).join('') +
     partes(r['Responsável']).map(function (k) { return '<span class="chip resp">👤 ' + esc(k) + '</span>'; }).join('') +
     partes(r.Projetos).map(function (k) { return '<span class="chip proj">📁 ' + esc(nomeProjeto(k)) + '</span>'; }).join('');
   const extra = c.rotina && r['Último feito'] && !ok ? '<span class="chip">último: ' + esc(r['Último feito']) + '</span>' : '';
@@ -578,10 +619,11 @@ function tarefasDo(pid) { return dados.Tarefas.linhas.filter(function (t) { retu
 function cardProjeto(p) {
   const ts = tarefasDo(p.ID), f = ts.filter(function (t) { return t.Status === 'Feito'; }).length;
   const pct = ts.length ? Math.round(f * 100 / ts.length) : 0;
-  const tags = partes(p.Tags).map(function (t) { return '<span class="tipo" style="background:' + corTipo(t) + '" title="' + esc(nomeTag(t)) + '">' + esc(t) + '</span>'; }).join('');
-  const cats = partes(p.Categorias).map(function (k) { return '<span class="chip cat">' + esc(k) + '</span>'; }).join('');
+  const legs = partes(p.Legenda).map(function (t) { return '<span class="tipo" style="background:' + corTipo(t) + '" title="' + esc(nomeLegenda(t)) + '">' + esc(t) + '</span>'; }).join('');
+  const cats = partes(p.Categoria).map(function (k) { return '<span class="chip cat">' + esc(k) + '</span>'; }).join('') +
+    partes(p.Tags).map(function (k) { return '<span class="chip tag">' + esc(k) + '</span>'; }).join('');
   return '<div class="card' + (p.Status === 'Concluído' ? ' feito' : '') + '"><div class="corpo" onclick="abrirProjeto(\'' + p.ID + '\')">' +
-    '<div class="titulo">📁 ' + tags + '<b>' + esc(p.Projeto || '(sem nome)') + '</b></div>' +
+    '<div class="titulo">📁 ' + legs + '<b>' + esc(p.Projeto || '(sem nome)') + '</b></div>' +
     '<div class="chips">' + cats + '<span class="chip">' + ts.length + ' tarefa' + (ts.length === 1 ? '' : 's') + ' · ' + f + ' feita' + (f === 1 ? '' : 's') + '</span>' +
     (p.Status && p.Status !== 'Ativo' ? '<span class="chip">' + esc(p.Status) + '</span>' : '') + '</div>' +
     '<div class="barra"><i style="width:' + pct + '%"></i></div>' +
@@ -597,11 +639,10 @@ function faixaProjeto() {
     '<button onclick="trocarAba(\'Projetos\')">← Projetos</button></div></div>';
 }
 function combinaProjeto(p, t) {
-  const pt = partes(p.Tags), pc = partes(p.Categorias), tt = partes(t.Tags), tc = partes(t.Categorias);
-  if (!pt.length && !pc.length) return false;
-  const temT = pt.some(function (x) { return tt.indexOf(x) >= 0; }), temC = pc.some(function (x) { return tc.indexOf(x) >= 0; });
-  if (regra('criterio_projeto_todos')) return (!pt.length || temT) && (!pc.length || temC);
-  return temT || temC;
+  const usa = ['Legenda','Categoria','Tags'].filter(function (f) { return partes(p[f]).length; });
+  if (!usa.length) return false;
+  const bate = function (f) { const tem = partes(t[f]); return partes(p[f]).some(function (x) { return tem.indexOf(x) >= 0; }); };
+  return regra('criterio_projeto_todos') ? usa.every(bate) : usa.some(bate);
 }
 function escolherTarefas(pid) {
   const p = dados.Projetos.linhas.find(function (x) { return x.ID === pid; }) || {};
@@ -611,12 +652,12 @@ function escolherTarefas(pid) {
   const sug = dados.Tarefas.linhas.filter(function (t) { return !ligada(t) && aberta(t) && combinaProjeto(p, t); });
   const outras = dados.Tarefas.linhas.filter(function (t) { return !ligada(t) && aberta(t) && !combinaProjeto(p, t); });
   const linha = function (t) {
-    return '<label class="escolha" data-t="' + esc(semAcento(t.Tarefa + ' ' + (t.Tags || '') + ' ' + (t.Categorias || ''))) + '"><input type="checkbox" value="' + t.ID + '"' +
-      (ligada(t) ? ' checked' : '') + '> <span>' + esc(t.Tags || '') + ' · ' + esc(t.Tarefa) + (t.Categorias ? ' <small style="color:#24643f">(' + esc(t.Categorias) + ')</small>' : '') + '</span></label>';
+    return '<label class="escolha" data-t="' + esc(semAcento(t.Tarefa + ' ' + (t.Legenda || '') + ' ' + (t.Categoria || '') + ' ' + (t.Tags || ''))) + '"><input type="checkbox" value="' + t.ID + '"' +
+      (ligada(t) ? ' checked' : '') + '> <span>' + esc(t.Legenda || '') + ' · ' + esc(t.Tarefa) + (t.Categoria ? ' <small style="color:#24643f">(' + esc([t.Categoria].concat(partes(t.Tags)).join(', ')) + ')</small>' : '') + '</span></label>';
   };
-  const crit = partes(p.Tags).concat(partes(p.Categorias));
+  const crit = partes(p.Legenda).concat(partes(p.Categoria), partes(p.Tags));
   let h = '<h2>Tarefas do projeto ' + esc(p.Projeto || '') + '</h2>' +
-    '<div class="obs">Critérios do projeto: ' + (crit.length ? esc(crit.join(', ')) : 'nenhum (edite o projeto e escolha tags e categorias)') + '</div>' +
+    '<div class="obs">Critérios do projeto: ' + (crit.length ? esc(crit.join(', ')) : 'nenhum (edite o projeto e escolha legenda, categoria ou tags)') + '</div>' +
     '<input placeholder="🔎 Buscar tarefa…" oninput="filtrarEscolha(this.value)" style="margin:8px 0 6px">' +
     '<div id="escolhas">' +
     (lig.length ? '<div class="sec">Já no projeto (' + lig.length + ')</div>' + lig.map(linha).join('') : '') +
@@ -691,16 +732,16 @@ function abrirForm(id, maeId) {
   const v = r ? Object.assign({}, r) : {};
   if (!r) {
     if (c.status) v.Status = 'A fazer';
-    if (abaAtual === 'Tarefas') { v.Tags = 'D'; v['Responsável'] = 'Alana'; }
+    if (abaAtual === 'Tarefas') { v.Legenda = 'D'; v['Responsável'] = 'Alana'; }
     if (abaAtual === 'Projetos') v.Status = 'Ativo';
-    if (abaAtual === 'Compras') v.Tags = 'B';
+    if (abaAtual === 'Compras') v.Legenda = 'B';
     if (abaAtual === 'Doces' || abaAtual === 'Gastos') v.Data = hoje();
     if (abaAtual === 'Gastos') { v.Tipo = 'Gasto'; v.Pessoa = 'Alana'; }
     if (maeId) {
       const m = dados.Tarefas.linhas.find(function (x) { return x.ID === maeId; });
-      v['Tarefa mãe'] = maeId; if (m) { v.Categorias = m.Categorias; v['Responsável'] = m['Responsável']; v.Data = m.Data; v.Projetos = m.Projetos; }
+      v['Tarefa mãe'] = maeId; if (m) { v.Categoria = m.Categoria; v.Tags = m.Tags; v['Responsável'] = m['Responsável']; v.Data = m.Data; v.Projetos = m.Projetos; }
     }
-    if (!maeId) MULTI.forEach(function (f) { if (filtros[f] && filtros[f].length) v[f] = filtros[f].join(', '); });
+    if (!maeId) MULTI.forEach(function (f) { if (filtros[f] && filtros[f].length) v[f] = SO_UM.indexOf(f) >= 0 ? filtros[f][0] : filtros[f].join(', '); });
   }
   let h = '<h2>' + (r ? 'Editar' : 'Novo') + ' · ' + abaAtual + '</h2>';
   c.campos.forEach(function (campo) {
@@ -717,10 +758,10 @@ function abrirForm(id, maeId) {
     } else if (MULTI.indexOf(campo) >= 0) {
       const marcados = partes(val);
       const ops = unico(opcoesDe(abaAtual, campo).concat(marcados));
-      h += '<div class="multi" data-c="' + esc(campo) + '" data-multi="1">' + ops.map(function (o) {
+      h += '<div class="multi" data-c="' + esc(campo) + '" data-multi="1"' + (SO_UM.indexOf(campo) >= 0 ? ' data-um="1"' : '') + '>' + ops.map(function (o) {
         const on = marcados.indexOf(o) >= 0;
-        const rot = campo === 'Tags' ? '<b>' + esc(o) + '</b> ' + esc(listas().tipos[o] || '') : esc(rotulo(campo, o));
-        return '<button type="button" class="opc' + (on ? ' on' : '') + '" data-v="' + esc(o) + '" onclick="this.classList.toggle(\'on\')">' + rot + '</button>';
+        const rot = campo === 'Legenda' ? '<b>' + esc(o) + '</b> ' + esc(listas().tipos[o] || '') : esc(rotulo(campo, o));
+        return '<button type="button" class="opc' + (on ? ' on' : '') + '" data-v="' + esc(o) + '" onclick="tocarOpcao(this)">' + rot + '</button>';
       }).join('') + (campo === 'Projetos' ? (ops.length ? '' : '<span class="obs">Nenhum projeto ainda. Crie na aba 📁 Projetos.</span>') :
         '<input class="novo" placeholder="+ outra" onkeydown="if(event.key===\'Enter\'){event.preventDefault();novaOpcao(this)}" onblur="novaOpcao(this)">') + '</div>';
     } else if (['Tipo','Status','Pessoa','Quem','Movimento','Pago?','Período','Frequência','Tema'].indexOf(campo) >= 0) {
@@ -732,7 +773,7 @@ function abrirForm(id, maeId) {
           ops.map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
       } else {
         h += '<select data-c="' + esc(campo) + '"><option value=""></option>' + ops.map(function (o) {
-          return '<option value="' + esc(o) + '"' + (o === val ? ' selected' : '') + '>' + esc(campo === 'Tipo' && abaAtual !== 'Gastos' ? nomeTag(o) : o) + '</option>';
+          return '<option value="' + esc(o) + '"' + (o === val ? ' selected' : '') + '>' + esc(campo === 'Tipo' && abaAtual !== 'Gastos' ? nomeLegenda(o) : o) + '</option>';
         }).join('') + '</select>';
       }
     } else {
@@ -749,11 +790,19 @@ function abrirForm(id, maeId) {
   document.getElementById('modal').innerHTML = h;
   document.getElementById('fundoModal').style.display = 'flex';
 }
+/* Liga ou desliga um botão. Em campo de um valor só (Categoria), ligar um desliga os outros. */
+function tocarOpcao(b) {
+  const liga = !b.classList.contains('on');
+  if (liga && b.parentNode.dataset.um) b.parentNode.querySelectorAll('.opc.on').forEach(function (x) { x.classList.remove('on'); });
+  b.classList.toggle('on', liga);
+}
 function novaOpcao(inp) {
-  partes(inp.value).forEach(function (v) {
+  const um = !!inp.parentNode.dataset.um, ps = partes(inp.value);
+  if (um && ps.length) inp.parentNode.querySelectorAll('.opc.on').forEach(function (x) { x.classList.remove('on'); });
+  (um ? ps.slice(0, 1) : ps).forEach(function (v) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'opc on'; b.dataset.v = v; b.textContent = v;
-    b.onclick = function () { b.classList.toggle('on'); };
+    b.onclick = function () { tocarOpcao(b); };
     inp.parentNode.insertBefore(b, inp);
   });
   inp.value = '';
@@ -778,7 +827,7 @@ function salvarForm(id) {
     item['Feito em'] = (antes && antes['Feito em']) || hoje();
   }
   aviso('Salvando…');
-  chamar('salvar', token, abaAtual, item).then(function (novoId) {
+  chamar('salvar', token, abaAtual, paraSalvar(abaAtual, item)).then(function (novoId) {
     item.ID = novoId;
     const lista = dados[abaAtual].linhas;
     const i = lista.findIndex(function (x) { return x.ID === novoId; });

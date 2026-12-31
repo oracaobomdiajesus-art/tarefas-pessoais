@@ -2,9 +2,10 @@
  * BIBLIOTECA DE TAREFAS PESSOAIS · Google Sheets + App da Web
  *
  * Abas da planilha: Tarefas · Projetos · Compras · Rotina · Doces · Pesquisas · Gastos · Listas · Regras
- * Tags = abreviações curtas (D, C, M, S, ASS...). Categorias = palavras inteiras (Saúde, Doces...).
- * Uma tarefa pode ter várias de cada, separadas por vírgula ("D, C" ou "Saúde, Família"), nunca por "/".
- * A aba Listas guarda as tags com o significado, as categorias, as pessoas e os status do site.
+ * Legenda = código curto (D, C, M, S...). Pode ter vários, separados por vírgula ("D, C"), nunca por "/".
+ * Categoria = a gaveta: palavra inteira (Saúde, Doces...), uma só por item.
+ * Tags = os adesivos: palavras inteiras (Curso, Livre...), podem ser várias, separadas por vírgula.
+ * A aba Listas guarda as legendas com o significado, as categorias, as tags, as pessoas e os status do site.
  *
  * Responsável = quem faz a tarefa (Alana, Samuel...), também pode ter mais de um.
  * Projetos: aba Projetos (ID PJ001...). Na aba Tarefas, a coluna "Projetos" tem os IDs dos projetos da tarefa.
@@ -14,19 +15,19 @@
  */
 
 const ABAS = {
-  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Tags', 'Tarefa', 'Categorias', 'Responsável', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe', 'Projetos'] },
-  Projetos:  { prefixo: 'PJ', colunas: ['ID', 'Projeto', 'Tags', 'Categorias', 'Status', 'Observação'] },
-  Compras:   { prefixo: 'C', colunas: ['ID', 'Tags', 'Item', 'Categorias', 'Preço', 'Onde', 'Status', 'Observação'] },
+  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Legenda', 'Tarefa', 'Categoria', 'Tags', 'Responsável', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe', 'Projetos'] },
+  Projetos:  { prefixo: 'PJ', colunas: ['ID', 'Projeto', 'Legenda', 'Categoria', 'Tags', 'Status', 'Observação'] },
+  Compras:   { prefixo: 'C', colunas: ['ID', 'Legenda', 'Item', 'Categoria', 'Tags', 'Preço', 'Onde', 'Status', 'Observação'] },
   Rotina:    { prefixo: 'R', colunas: ['ID', 'Período', 'Item', 'Frequência', 'Observação', 'Último feito'] },
   Doces:     { prefixo: 'V', colunas: ['ID', 'Data', 'Movimento', 'Quem', 'Quantidade', 'Produto', 'Valor', 'Pago?', 'Observação'] },
   Pesquisas: { prefixo: 'P', colunas: ['ID', 'Tema', 'Item', 'Quanto / Horário', 'Época / Função', 'Receita / Notas'] },
   Gastos:    { prefixo: 'G', colunas: ['ID', 'Data', 'Descrição', 'Pessoa', 'Valor', 'Tipo', 'Observação'] },
-  Listas:    { prefixo: '',  colunas: ['Tag', 'Significado', 'Categoria', 'Responsável', 'Status'] },
+  Listas:    { prefixo: '',  colunas: ['Legenda', 'Significado', 'Categoria', 'Tags', 'Responsável', 'Status'] },
   Regras:    { prefixo: '',  colunas: ['ID', 'Regra', 'Ligada'] }
 };
 const COLUNAS_DATA = ['Data', 'Feito em', 'Último feito'];
 const COLUNAS_VALOR = ['Valor', 'Preço'];
-const COLUNAS_MULTI = ['Tags', 'Categorias', 'Responsável', 'Projetos']; // vários valores na célula, separados por vírgula: "D, C" 
+const COLUNAS_MULTI = ['Legenda', 'Tags', 'Responsável', 'Projetos']; // vários valores na célula, separados por vírgula: "D, C" 
 const DIAS_LOGIN = 60; // o celular fica conectado por 60 dias
 
 /* ---------- Menu da planilha ---------- */
@@ -41,6 +42,15 @@ function onOpen() {
 
 function configurarPlanilha() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  // planilha ainda no formato antigo (Categorias, sem Legenda): não cria coluna, para não misturar os dois formatos
+  const antiga = ['Tarefas', 'Projetos', 'Compras'].some(function (nome) {
+    const sh = ss.getSheetByName(nome); if (!sh) return false;
+    const cab = cabecalho_(sh); return cab.indexOf('Categorias') >= 0 && cab.indexOf('Legenda') < 0;
+  });
+  if (antiga) {
+    SpreadsheetApp.getUi().alert('As colunas ainda estão no formato antigo (Tags e Categorias). Troque para Legenda, Categoria e Tags antes de usar este botão. Nada foi mudado.');
+    return;
+  }
   ss.setSpreadsheetLocale('pt_BR');
   Object.keys(ABAS).forEach(function (nome) {
     let sh = ss.getSheetByName(nome);
