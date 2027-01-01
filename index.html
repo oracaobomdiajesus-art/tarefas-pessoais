@@ -205,6 +205,19 @@ const CAMPOS_TEXTO_LONGO = ['Observação','Receita / Notas'];
 /* Padrão: Legenda = código curto (D, C, S…), pode ter vários. Categoria = a gaveta, palavra inteira, uma só.
    Tags = os adesivos, palavras inteiras, podem ser várias. */
 const MULTI = ['Legenda','Categoria','Tags','Responsável','Projetos']; // campos com botões de escolha (vários valores separados por vírgula)
+/* Pessoa = de quem é ou sobre quem é (diferente de Responsável, que é quem faz). Em Gastos continua uma só. */
+function ehMulti(aba, campo) { return MULTI.indexOf(campo) >= 0 || (campo === 'Pessoa' && (aba === 'Tarefas' || aba === 'Compras')); }
+function temPessoa(aba) { return ((dados[aba] && dados[aba].colunas) || []).indexOf('Pessoa') >= 0; }
+/* O campo Pessoa só aparece em Tarefas e Compras quando a coluna já existe na planilha. */
+function ajustarPessoa() {
+  [['Tarefas','Responsável'],['Compras','Tags']].forEach(function (x) {
+    const c = CONFIG[x[0]];
+    ['filtros','campos'].forEach(function (k) {
+      c[k] = c[k].filter(function (f) { return f !== 'Pessoa'; });
+      if (temPessoa(x[0])) c[k].splice(c[k].indexOf(x[1]) + 1, 0, 'Pessoa');
+    });
+  });
+}
 const SO_UM = ['Categoria']; // no formulário, só um valor por item
 /* Central de Regras: o padrão vale até ela mudar na aba ⚙️ Regras (fica salvo na aba Regras da planilha). */
 const REGRAS = [
@@ -213,7 +226,7 @@ const REGRAS = [
   { id:'subtarefas_dentro', nome:'Subtarefas aparecem embaixo da tarefa mãe', dica:'Desligada: cada subtarefa aparece solta na lista.', padrao:true },
   { id:'projetos_concluidos_somem', nome:'Projeto concluído some da lista de projetos', dica:'', padrao:false },
   { id:'agrupar_painel', nome:'Painel de tarefas: como mostrar', dica:'Em cartões, cada legenda (ou categoria, tag, responsável, projeto) vira um cartão com as tarefas dela. Tarefa com duas tags aparece nos dois cartões.',
-    escolha:['Lista','Legenda','Categoria','Tags','Responsável','Projetos'], padrao:'Lista' },
+    escolha:['Lista','Legenda','Categoria','Tags','Responsável','Pessoa','Projetos'], padrao:'Lista' },
   { id:'criterio_projeto_todos', nome:'Projeto: sugerir só tarefas que combinam com a legenda, a categoria E as tags do projeto', dica:'Desligada: basta combinar com uma delas.', padrao:true }
 ];
 function regraValor(id) {
@@ -276,6 +289,7 @@ function recarregar() {
     lerFormatoAntigo();
     Object.keys(CONFIG).concat(['Regras','Listas']).forEach(function (a) { if (!dados[a]) dados[a] = { colunas:[], linhas:[] }; });
     dados.Tarefas.linhas.forEach(function (r) { if (r['Responsável'] === undefined && r.Pessoa !== undefined) r['Responsável'] = r.Pessoa; });
+    ajustarPessoa();
     document.getElementById('app').style.display = 'block';
     montarAbas(); trocarAba(abaAtual);
   }).catch(function (e) { aviso(''); if (e.message.indexOf('LOGIN') < 0) alert('Erro ao carregar: ' + e.message); });
@@ -335,7 +349,7 @@ function opcoesDe(aba, campo) {
 }
 function valores(aba, campo) {
   let v = [];
-  dados[aba].linhas.forEach(function (r) { v = v.concat(MULTI.indexOf(campo) >= 0 ? partes(r[campo]) : [r[campo] || '']); });
+  dados[aba].linhas.forEach(function (r) { v = v.concat(ehMulti(aba, campo) ? partes(r[campo]) : [r[campo] || '']); });
   return unico(v.filter(String)).sort();
 }
 function unico(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); }
@@ -388,6 +402,12 @@ function desenharLegendas() {
   h += resps.map(function (k) {
     return '<div class="leg" onclick="trocarAba(\'Tarefas\',{\'Responsável\':[\'' + esc(k).replace(/'/g, '&#39;') + '\']})"><span class="chip resp">👤 ' + esc(k) + '</span><span class="qtd">' + conta('Responsável', k) + '</span></div>';
   }).join('');
+  if (temPessoa('Tarefas')) {
+    h += '<div class="grupo">Pessoas (de quem é ou sobre quem é)</div>';
+    h += unico(L.pessoas.concat(valores('Tarefas', 'Pessoa'))).map(function (k) {
+      return '<div class="leg" onclick="trocarAba(\'Tarefas\',{Pessoa:[\'' + esc(k).replace(/'/g, '&#39;') + '\']})"><span class="chip resp">' + esc(k) + '</span><span class="qtd">' + conta('Pessoa', k) + '</span></div>';
+    }).join('');
+  }
   h += '<div class="obs" style="padding:10px 4px">O número é de tarefas pendentes. Para criar ou mudar uma legenda, categoria, tag ou responsável, edite a aba <b>Listas</b> da planilha.</div>';
   document.getElementById('contagem').textContent = '';
   document.getElementById('resumo').innerHTML = '';
@@ -398,7 +418,7 @@ function montarFiltros() {
   const c = CONFIG[abaAtual];
   let h = '<input id="busca" placeholder="🔎 Buscar…" oninput="busca=this.value;desenhar()">';
   c.filtros.forEach(function (f) {
-    if (MULTI.indexOf(f) >= 0) {
+    if (ehMulti(abaAtual, f)) {
       const sel = filtros[f] || [];
       const txt = sel.length ? f + ': ' + sel.map(function (v) { return f === 'Legenda' ? v : rotulo(f, v); }).join(', ') : todos(f);
       h += '<button class="fbtn' + (sel.length ? ' on' : '') + '" onclick="abrirFiltro(\'' + f + '\')">' + esc(txt) + ' ▾</button>';
@@ -552,10 +572,10 @@ let caixasAbertas = {};
 const POR_CARTAO = 4;
 function cartoes(rows, campo) {
   const L = listas();
-  let ordemBase = campo === 'Legenda' ? Object.keys(L.tipos) : campo === 'Categoria' ? L.areas : campo === 'Tags' ? L.tags : campo === 'Responsável' ? L.pessoas
+  let ordemBase = campo === 'Legenda' ? Object.keys(L.tipos) : campo === 'Categoria' ? L.areas : campo === 'Tags' ? L.tags : campo === 'Responsável' || campo === 'Pessoa' ? L.pessoas
     : dados.Projetos.linhas.map(function (p) { return p.ID; });
   const vals = unico(ordemBase.concat(valores('Tarefas', campo)));
-  const semNome = campo === 'Legenda' ? 'Sem legenda' : campo === 'Categoria' ? 'Sem categoria' : campo === 'Tags' ? 'Sem tag' : campo === 'Responsável' ? 'Sem responsável' : 'Sem projeto';
+  const semNome = campo === 'Legenda' ? 'Sem legenda' : campo === 'Categoria' ? 'Sem categoria' : campo === 'Tags' ? 'Sem tag' : campo === 'Responsável' ? 'Sem responsável' : campo === 'Pessoa' ? 'Sem pessoa' : 'Sem projeto';
   const grupos = vals.map(function (v) { return { k:v, rows:rows.filter(function (r) { return partes(r[campo]).indexOf(v) >= 0; }) }; });
   grupos.push({ k:'', rows:rows.filter(function (r) { return !partes(r[campo]).length; }) });
   return grupos.filter(function (g) { return g.rows.length; }).map(function (g) {
@@ -565,6 +585,7 @@ function cartoes(rows, campo) {
     else if (campo === 'Legenda') titulo = '<span class="tipo" style="background:' + corTipo(g.k) + '">' + esc(g.k) + '</span>' + esc(L.tipos[g.k] || '');
     else if (campo === 'Projetos') titulo = '📁 ' + esc(nomeProjeto(g.k));
     else if (campo === 'Responsável') titulo = '👤 ' + esc(g.k);
+    else if (campo === 'Pessoa') titulo = 'Pessoa: ' + esc(g.k);
     else titulo = esc(g.k);
     const mostra = aberta ? g.rows : g.rows.slice(0, POR_CARTAO);
     const resto = g.rows.length - mostra.length;
@@ -599,6 +620,7 @@ function card(r, filha) {
   const cats = partes(r.Categoria).map(function (k) { return '<span class="chip cat">' + esc(k) + '</span>'; }).join('') +
     partes(r.Tags).map(function (k) { return '<span class="chip tag">' + esc(k) + '</span>'; }).join('') +
     partes(r['Responsável']).map(function (k) { return '<span class="chip resp">👤 ' + esc(k) + '</span>'; }).join('') +
+    (ehMulti(abaAtual, 'Pessoa') && temPessoa(abaAtual) ? partes(r.Pessoa) : []).map(function (k) { return '<span class="chip resp">Pessoa: ' + esc(k) + '</span>'; }).join('') +
     partes(r.Projetos).map(function (k) { return '<span class="chip proj">📁 ' + esc(nomeProjeto(k)) + '</span>'; }).join('');
   const extra = c.rotina && r['Último feito'] && !ok ? '<span class="chip">último: ' + esc(r['Último feito']) + '</span>' : '';
   const nFilhas = abaAtual === 'Tarefas' ? dados.Tarefas.linhas.filter(function (f) { return f['Tarefa mãe'] === r.ID; }).length : 0;
@@ -739,9 +761,9 @@ function abrirForm(id, maeId) {
     if (abaAtual === 'Gastos') { v.Tipo = 'Gasto'; v.Pessoa = 'Alana'; }
     if (maeId) {
       const m = dados.Tarefas.linhas.find(function (x) { return x.ID === maeId; });
-      v['Tarefa mãe'] = maeId; if (m) { v.Categoria = m.Categoria; v.Tags = m.Tags; v['Responsável'] = m['Responsável']; v.Data = m.Data; v.Projetos = m.Projetos; }
+      v['Tarefa mãe'] = maeId; if (m) { v.Categoria = m.Categoria; v.Tags = m.Tags; v['Responsável'] = m['Responsável']; v.Pessoa = m.Pessoa || ''; v.Data = m.Data; v.Projetos = m.Projetos; }
     }
-    if (!maeId) MULTI.forEach(function (f) { if (filtros[f] && filtros[f].length) v[f] = SO_UM.indexOf(f) >= 0 ? filtros[f][0] : filtros[f].join(', '); });
+    if (!maeId) MULTI.concat(ehMulti(abaAtual, 'Pessoa') && temPessoa(abaAtual) ? ['Pessoa'] : []).forEach(function (f) { if (filtros[f] && filtros[f].length) v[f] = SO_UM.indexOf(f) >= 0 ? filtros[f][0] : filtros[f].join(', '); });
   }
   let h = '<h2>' + (r ? 'Editar' : 'Novo') + ' · ' + abaAtual + '</h2>';
   c.campos.forEach(function (campo) {
@@ -755,7 +777,7 @@ function abrirForm(id, maeId) {
       h += '<input type="date" data-c="' + esc(campo) + '" value="' + paraIso(val) + '">';
     } else if (CAMPOS_TEXTO_LONGO.indexOf(campo) >= 0) {
       h += '<textarea data-c="' + esc(campo) + '">' + esc(val) + '</textarea>';
-    } else if (MULTI.indexOf(campo) >= 0) {
+    } else if (ehMulti(abaAtual, campo)) {
       const marcados = partes(val);
       const ops = unico(opcoesDe(abaAtual, campo).concat(marcados));
       h += '<div class="multi" data-c="' + esc(campo) + '" data-multi="1"' + (SO_UM.indexOf(campo) >= 0 ? ' data-um="1"' : '') + '>' + ops.map(function (o) {

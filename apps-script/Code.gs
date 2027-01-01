@@ -8,6 +8,7 @@
  * A aba Listas guarda as legendas com o significado, as categorias, as tags, as pessoas e os status do site.
  *
  * Responsável = quem faz a tarefa (Alana, Samuel...), também pode ter mais de um.
+ * Pessoa = de quem é ou sobre quem é (ex.: a Alana liga, mas o assunto é do Samuel). Pode ter mais de uma.
  * Projetos: aba Projetos (ID PJ001...). Na aba Tarefas, a coluna "Projetos" tem os IDs dos projetos da tarefa.
  * Regras: aba Regras (ID da regra, descrição, Ligada Sim/Não). O site liga e desliga por lá.
  * Subtarefas: na aba Tarefas, a coluna "Tarefa mãe" tem o ID da tarefa principal (ex.: T012).
@@ -15,9 +16,9 @@
  */
 
 const ABAS = {
-  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Legenda', 'Tarefa', 'Categoria', 'Tags', 'Responsável', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe', 'Projetos'] },
+  Tarefas:   { prefixo: 'T', colunas: ['ID', 'Legenda', 'Tarefa', 'Categoria', 'Tags', 'Responsável', 'Pessoa', 'Data', 'Valor', 'Status', 'Observação', 'Feito em', 'Tarefa mãe', 'Projetos'] },
   Projetos:  { prefixo: 'PJ', colunas: ['ID', 'Projeto', 'Legenda', 'Categoria', 'Tags', 'Status', 'Observação'] },
-  Compras:   { prefixo: 'C', colunas: ['ID', 'Legenda', 'Item', 'Categoria', 'Tags', 'Preço', 'Onde', 'Status', 'Observação'] },
+  Compras:   { prefixo: 'C', colunas: ['ID', 'Legenda', 'Item', 'Categoria', 'Tags', 'Pessoa', 'Preço', 'Onde', 'Status', 'Observação'] },
   Rotina:    { prefixo: 'R', colunas: ['ID', 'Período', 'Item', 'Frequência', 'Observação', 'Último feito'] },
   Doces:     { prefixo: 'V', colunas: ['ID', 'Data', 'Movimento', 'Quem', 'Quantidade', 'Produto', 'Valor', 'Pago?', 'Observação'] },
   Pesquisas: { prefixo: 'P', colunas: ['ID', 'Tema', 'Item', 'Quanto / Horário', 'Época / Função', 'Receita / Notas'] },
@@ -27,7 +28,7 @@ const ABAS = {
 };
 const COLUNAS_DATA = ['Data', 'Feito em', 'Último feito'];
 const COLUNAS_VALOR = ['Valor', 'Preço'];
-const COLUNAS_MULTI = ['Legenda', 'Tags', 'Responsável', 'Projetos']; // vários valores na célula, separados por vírgula: "D, C" 
+const COLUNAS_MULTI = ['Legenda', 'Tags', 'Responsável', 'Pessoa', 'Projetos']; // vários valores na célula, separados por vírgula: "D, C" 
 const DIAS_LOGIN = 60; // o celular fica conectado por 60 dias
 
 /* ---------- Menu da planilha ---------- */

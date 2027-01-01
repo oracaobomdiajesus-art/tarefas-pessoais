@@ -32,6 +32,7 @@ Planilha: **Biblioteca de Tarefas Pessoais** (abas Tarefas, Compras, Rotina, Doc
 - Abas: ✅ Tarefas · 🛒 Compras · 🌿 Rotina · 🍫 Doces · 🔎 Pesquisas · 💰 Gastos.
 - ○ marca feito (na Rotina, "feito hoje"). Toque no item para editar, excluir ou criar **+ Subtarefa**.
 - **Legenda** = código curto (D, C, S...), pode ter vários. **Categoria** = palavra inteira, uma só. **Tags** = palavras inteiras, podem ser várias.
+- **Responsável** = quem faz. **Pessoa** = de quem é ou sobre quem é (uma ou mais). O campo aparece quando a coluna Pessoa existe na planilha.
 - Legendas, categorias, tags, pessoas e status ficam na aba **Listas** da planilha.
 - O site também abre a planilha no formato antigo (colunas Tags e Categorias) e salva nela do mesmo jeito.
 - Perdeu o celular? **📚 Biblioteca → Desconectar todos os celulares**.
